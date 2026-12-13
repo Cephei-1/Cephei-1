@@ -24,9 +24,10 @@ import json
 import math
 import random
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk, filedialog, messagebox, colorchooser
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 
 BIOMES = {
@@ -38,13 +39,22 @@ BIOMES = {
     "Stadt": "#858585",
     "Sumpf": "#064B06",
 }
+TERRAIN_BACKGROUNDS = {
+    "Wald": "grassBright1.png",
+    "Wasser": "wasser1.png",
+    "Eis": "snow.png",
+    "Wüste": "desert1.png",
+    "Dschungel": "grass1.png",
+    "Stadt": "DQ_floor_natural_stone_gray_02.png",
+    "Sumpf": "swamp1.png",
+}
 FEATURES = ["Keins", "Berge", "Fluss", "Straße", "Burg", "Dorf"]
 FEATURE_COLORS = {
     "Berge": "#77736B", "Fluss": "#55BCEB", "Straße": "#B99A69",
     "Burg": "#E4E0D5", "Dorf": "#A84F35",
 }
 BG = "#E8E5DC"
-GRID = "#263238"
+GRID = "#5B5C5C"
 SAVE_VERSION = 1
 
 
@@ -163,6 +173,10 @@ class FantasyWorldBuilder:
         self.current_tool = tk.StringVar(value="Wald")
         self.tool_type = tk.StringVar(value="biome")
         self.cells = {}
+        self._terrain_photo_cache = {}
+        self._terrain_source_cache = {}
+        self._terrain_sampling_cache = {}
+        self._terrain_render_radius = None
         self.drag_last = None
         self.pan_start = None
         self.project_path = None
@@ -290,7 +304,7 @@ class FantasyWorldBuilder:
                 line = ttk.Frame(self.options_frame)
                 line.pack(fill="x", pady=1)
                 sw = tk.Canvas(line, width=17, height=17, highlightthickness=0)
-                sw.create_rectangle(1, 1, 16, 16, fill=color, outline=GRID)
+                sw.create_rectangle(1, 1, 16, 16, fill=color, outline=GRID, opacity=0.5)
                 sw.pack(side="left", padx=(0, 6))
                 ttk.Radiobutton(line, text=name, value=name,
                                 variable=self.current_tool).pack(side="left")
@@ -389,6 +403,10 @@ class FantasyWorldBuilder:
     def draw_map(self):
         self.canvas.delete("all")
         radius = self.hex_size * self.zoom
+        if radius != self._terrain_render_radius:
+            self._terrain_photo_cache.clear()
+            self._terrain_sampling_cache.clear()
+            self._terrain_render_radius = radius
         line_width = max(1, self.zoom)
         max_x = max_y = 0
 
@@ -396,9 +414,7 @@ class FantasyWorldBuilder:
         # von später gezeichneten Hexfeldern übermalt werden.
         for (q, r), data in self.cells.items():
             cx, cy = self.cell_center(q, r)
-            self.draw_terrain_hex(cx, cy, radius,
-                                  BIOMES.get(data["biome"], BIOMES["Wasser"]),
-                                  data["biome"])
+            self.draw_terrain_hex(cx, cy, radius, data["biome"], q, r)
             max_x = max(max_x, cx + radius + 10)
             max_y = max(max_y, cy + radius + 10)
 
@@ -457,78 +473,44 @@ class FantasyWorldBuilder:
                                 smooth=True, splinesteps=20,
                                 capstyle=tk.ROUND, joinstyle=tk.ROUND)
 
-    def vary_color(self, hex_color, rng, variation=8):
-    # Zerlegt den Hex-Code in RGB und nutzt das lokale rng gegen Flackern
-        hex_color = hex_color.lstrip('#')
-        r, g, b = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
-    
-        delta = rng.randint(-variation, variation)
-    
-        r = max(0, min(255, r + delta))
-        g = max(0, min(255, g + delta))
-        b = max(0, min(255, b + delta))
-    
-        return f"#{r:02x}{g:02x}{b:02x}"
+    def _terrain_hex_image(self, biome, radius, q, r):
+        size = max(1, int(math.ceil(radius * 2)))
+        if biome not in self._terrain_source_cache:
+            filename = TERRAIN_BACKGROUNDS[biome]
+            asset_path = (Path(__file__).resolve().parent / "assets"
+                          / "terrain" / filename)
+            with Image.open(asset_path) as source:
+                self._terrain_source_cache[biome] = source.convert("RGB")
 
-    def draw_terrain_hex(self, cx, cy, radius, color, biome):
-        # 1. Deterministischen Zufallsgenerator zuerst erstellen
-        rng = random.Random((int(cx * 7) + int(cy * 13) + len(biome) * 991))
-        
-        # 2. Grundfarbe für dieses spezifische Hexfeld leicht variieren
-        varied_color = self.vary_color(color, rng, variation=8)
-        
-        # Farbfläche zeichnen
-        pts = hex_points(cx, cy, radius)
-        self.canvas.create_polygon(pts, fill=varied_color, outline="")
-        
-        # Optionaler 3D-Effekt: Subtile Licht- und Schattenkanten am Hex-Rand
-        if len(pts) >= 6:
-            # Obere/linke Kanten leicht aufhellen (Lichteinfall)
-            h_col = self._shift_brightness(varied_color, 18)
-            s_col = self._shift_brightness(varied_color, -22)
-            
-            # Kanten nachzeichnen (je nach Hex-Ausrichtung ggf. Indizes anpassen)
-            self.canvas.create_line(pts[2], pts[3], pts[4], fill=h_col, width=1.5)
-            self.canvas.create_line(pts[4], pts[5], pts[0], fill=s_col, width=1.5)
+        sampling_size = int(math.ceil(size / 0.7))
+        sampling_key = (biome, sampling_size)
+        if sampling_key not in self._terrain_sampling_cache:
+            self._terrain_sampling_cache[sampling_key] = (
+                self._terrain_source_cache[biome].resize(
+                    (sampling_size, sampling_size), Image.LANCZOS))
 
-        count = max(2, int(radius / 5))
-        for _ in range(count):
-            x = cx + rng.uniform(-radius * .55, radius * .55)
-            y = cy + rng.uniform(-radius * .55, radius * .55)
-            if biome in ("Wald", "Dschungel"):
-                s = radius * rng.uniform(.10, .20)
-                c = "#245B30" if biome == "Wald" else "#124B32"
-                # Auch die Baumkronen können leicht variieren
-                crown_col = self.vary_color("#70A95A", rng, variation=12)
-                self.canvas.create_oval(x-s, y-s, x+s, y+s, fill=c, outline="")
-                self.canvas.create_oval(x-s*.55, y-s*.75, x+s*.55, y+s*.2,
-                                        fill=crown_col, outline="")
-            elif biome == "Wasser":
-                self.canvas.create_arc(x-radius*.2, y-radius*.08, x+radius*.2,
-                                    y+radius*.08, start=0, extent=180,
-                                    style="arc", outline="#A7DDF0", width=2)
-            elif biome == "Eis":
-                self.canvas.create_line(x-radius*.12, y, x+radius*.12, y,
-                                        fill="#FFFFFF", width=2)
-                self.canvas.create_line(x, y-radius*.12, x, y+radius*.12,
-                                        fill="#FFFFFF", width=2)
-            elif biome == "Wüste":
-                self.canvas.create_arc(x-radius*.2, y-radius*.1, x+radius*.2,
-                                    y+radius*.1, start=0, extent=180,
-                                    style="arc", outline="#B18B43", width=2)
-            elif biome == "Stadt":
-                s = radius * .12
-                self.canvas.create_rectangle(x-s, y-s, x+s, y+s,
-                                            fill="#C5BBA8", outline="#625F59")
-            elif biome == "Sumpf":
-                s = radius * .08
-                self.canvas.create_oval(x-s, y-s, x+s, y+s,
-                                            fill="#4E3C1B", outline="#570B50")
+        rng = random.Random(
+            q * 73856093 + r * 19349663 + len(biome) * 83492791)
+        max_offset = sampling_size - size
+        left = rng.randint(0, max_offset)
+        top = rng.randint(0, max_offset)
+        texture = self._terrain_sampling_cache[sampling_key].crop(
+            (left, top, left + size, top + size)).convert("RGBA")
 
-    def _shift_brightness(self, hex_color, offset):
-        hex_color = hex_color.lstrip('#')
-        r, g, b = tuple(max(0, min(255, int(hex_color[i:i+2], 16) + offset)) for i in (0, 2, 4))
-        return f"#{r:02x}{g:02x}{b:02x}"
+        mask = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(mask).polygon(
+            hex_points(size / 2, size / 2, radius), fill=255)
+        texture.putalpha(mask)
+        return texture
+
+    def draw_terrain_hex(self, cx, cy, radius, biome, q, r):
+        cache_key = (biome, int(math.ceil(radius * 2)), radius, q, r)
+        photo = self._terrain_photo_cache.get(cache_key)
+        if photo is None:
+            image = self._terrain_hex_image(biome, radius, q, r)
+            photo = ImageTk.PhotoImage(image, master=self.canvas)
+            self._terrain_photo_cache[cache_key] = photo
+        self.canvas.create_image(cx, cy, image=photo)
 
     def draw_feature(self, cx, cy, radius, feature):
         # Markierungen sind bewusst kontrastreich und bleiben auch im Export lesbar.
@@ -738,9 +720,10 @@ class FantasyWorldBuilder:
             px, py = axial_to_pixel(q, r, radius)
             cx, cy = px+margin, py+margin
             centers[(q, r)] = (cx, cy)
-            pts = hex_points(cx, cy, radius)
-            d.polygon(pts, fill=BIOMES[data["biome"]])
-            self.draw_pil_terrain(d, cx, cy, radius, data["biome"], q, r, scale)
+            terrain_image = self._terrain_hex_image(data["biome"], radius, q, r)
+            left = int(round(cx - terrain_image.width / 2))
+            top = int(round(cy - terrain_image.height / 2))
+            image.paste(terrain_image, (left, top), terrain_image)
 
         # Sechs unabhängige, kurvige Arme pro Hex; die Gegenkante des
         # Nachbarfeldes muss separat belegt sein, damit eine Verbindung entsteht.
@@ -771,35 +754,6 @@ class FantasyWorldBuilder:
                 d.text((cx, cy+radius*.62), f"{q},{r}", fill="#1C2428",
                        font=coord_font, anchor="mm")
         return image
-
-    def draw_pil_terrain(self, d, cx, cy, radius, biome, q, r, scale):
-        rng = random.Random(q*7919 + r*104729 + len(biome))
-        n = max(3, int(radius/(5*scale)))
-        for _ in range(n):
-            x = cx + rng.uniform(-.5, .5)*radius
-            y = cy + rng.uniform(-.5, .5)*radius
-            s = max(2, int(radius*.12))
-            if biome in ("Wald", "Dschungel"):
-                col = "#245B30" if biome == "Wald" else "#124B32"
-                d.ellipse((x-s, y-s, x+s, y+s), fill=col)
-                d.ellipse((x-s*.5, y-s*.7, x+s*.5, y+s*.15), fill="#70A95A")
-            elif biome == "Wasser":
-                d.arc((x-s, y-s*.3, x+s, y+s*.3), 0, 180,
-                      fill="#A7DDF0", width=max(2, scale))
-            elif biome == "Eis":
-                d.line((x-s, y, x+s, y), fill="white", width=max(2, scale))
-                d.line((x, y-s, x, y+s), fill="white", width=max(2, scale))
-            elif biome == "Wüste":
-                d.arc((x-s, y-s*.4, x+s, y+s*.4), 0, 180,
-                      fill="#B18B43", width=max(2, scale))
-            elif biome == "Stadt":
-                d.rectangle((x-s*.65, y-s*.65, x+s*.65, y+s*.65),
-                            fill="#C5BBA8", outline="#625F59", width=max(1, scale))
-            elif biome == "Sumpf":
-                col = "#6C276E"
-                d.ellipse((x-s, y-s, x+s, y+s), fill=col)
-                d.ellipse((x-s*.5, y-s*.7, x+s*.5, y+s*.15), fill="#8F4304")
- 
 
     def draw_pil_feature(self, d, cx, cy, radius, feature, scale):
         s = radius*.4
