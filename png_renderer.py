@@ -11,6 +11,7 @@ from geometry import (
     hex_points,
     route_segment,
 )
+from terrain_foreground import TerrainForegroundCache
 
 
 def load_font(size, bold=False):
@@ -31,6 +32,7 @@ class PngRenderer:
     def __init__(self, hex_map, app):
         self.hex_map = hex_map
         self.app = app
+        self.foreground_cache = TerrainForegroundCache()
 
     def terrain_hex_image(
         self,
@@ -198,6 +200,13 @@ class PngRenderer:
             left = int(round(cx - terrain.width / 2))
             top = int(round(cy - terrain.height / 2))
             image.paste(terrain, (left, top), terrain)
+
+        for plant, left, top in self.foreground_cache.get_placements(
+            self.hex_map.cells,
+            centers,
+            radius,
+        ):
+            image.paste(plant, (left, top), plant)
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = centers[(q, r)]

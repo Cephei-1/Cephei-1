@@ -12,6 +12,7 @@ from geometry import (
     hex_points,
     route_segment,
 )
+from terrain_foreground import TerrainForegroundCache
 
 
 class CanvasRenderer:
@@ -23,6 +24,8 @@ class CanvasRenderer:
         self.source_cache = {}
         self.sampling_cache = {}
         self.render_radius = None
+        self.foreground_cache = TerrainForegroundCache()
+        self.foreground_photo_cache = {}
 
     def clear_photo_caches(self, radius):
         if radius != self.render_radius:
@@ -217,9 +220,11 @@ class CanvasRenderer:
         self.clear_photo_caches(radius)
         line_width = max(1, self.app.zoom)
         max_x = max_y = 0
+        centers = {}
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
+            centers[(q, r)] = (cx, cy)
             grid_alpha = (
                 128
                 if self.app.show_grid and self.app.half_grid_opacity
@@ -237,6 +242,26 @@ class CanvasRenderer:
             )
             max_x = max(max_x, cx + radius + 10)
             max_y = max(max_y, cy + radius + 10)
+
+        current_photo_cache = {}
+        for plant, left, top in self.foreground_cache.get_placements(
+            self.hex_map.cells,
+            centers,
+            radius,
+        ):
+            photo_entry = self.foreground_photo_cache.get(id(plant))
+            if photo_entry is None or photo_entry[0] is not plant:
+                photo = ImageTk.PhotoImage(plant, master=self.canvas)
+            else:
+                photo = photo_entry[1]
+            current_photo_cache[id(plant)] = (plant, photo)
+            self.canvas.create_image(
+                left,
+                top,
+                anchor=tk.NW,
+                image=photo,
+            )
+        self.foreground_photo_cache = current_photo_cache
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)

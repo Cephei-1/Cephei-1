@@ -1,16 +1,21 @@
-## Hi there 👋
+Hexmap Creator für Pen-and-Paper
+======================================================
 
-<!--
-**Cephei-1/Cephei-1** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+Installation:
+    pip install pillow
 
-Here are some ideas to get you started:
+Start:
+    python fantasy_world_builder.py
 
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
--->
+Enthalten:
+- Kartengröße frei einstellen
+- Diverse Biome 
+- Zufällige Pflanzen-Ebene im Dschungel-Biom
+- Zoomen und Verschieben der Karte
+- Biome und Kartenelemente auf Hexfelder malen
+- Berge, Flüsse, Straßen, Burgen und Dörfer
+- Zufallsgenerator mit einstellbarer Biome-Verteilung
+- Hex-Raster, Koordinaten und Hexgröße ein-/ausblenden bzw. ändern
+- Projekte als JSON speichern und laden
+- Hochauflösender PNG-Export
+- PNG- und Szenen-JSON-Export für Foundry VTT

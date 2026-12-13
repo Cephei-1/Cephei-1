@@ -21,6 +21,13 @@ TERRAIN_BACKGROUNDS = {
     "Sumpf": "swamp2.png",
     "Wiese": "grassBright3.png",
 }
+TERRAIN_FOREGROUNDS = {
+    "Dschungel": (
+        "bushGreen.webp",
+        "junglePlant1.webp",
+        "junglePlant2.webp",
+    ),
+}
 FEATURES = ["Keins", "Berge", "Fluss", "Straße", "Burg", "Dorf"]
 FEATURE_COLORS = {
     "Berge": "#77736B",
