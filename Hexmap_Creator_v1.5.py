@@ -18,6 +18,7 @@ Enthalten:
 - Hex-Raster, Koordinaten und Hexgröße ein-/ausblenden bzw. ändern
 - Projekte als JSON speichern und laden
 - Hochauflösender PNG-Export
+- PNG- und Szenen-JSON-Export für Foundry VTT
 """
 
 import json
@@ -271,6 +272,8 @@ class FantasyWorldBuilder:
                    command=self.load_project).pack(fill="x", pady=2)
         ttk.Button(side, text="Als PNG exportieren",
                    command=self.export_png).pack(fill="x", pady=2)
+        ttk.Button(side, text="Für Foundry VTT exportieren",
+                   command=self.export_foundry).pack(fill="x", pady=2)
         ttk.Button(side, text="Karte leeren",
                    command=self.clear_map).pack(fill="x", pady=2)
 
@@ -734,11 +737,17 @@ class FantasyWorldBuilder:
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             messagebox.showerror("Ladefehler", f"Das Projekt konnte nicht geladen werden:\n{exc}")
 
-    def render_png(self, scale=3):
+    def render_png(self, scale=3, align_foundry_grid=False):
         radius = int(self.hex_size * scale)
-        margin = radius + 30 * scale
-        width = int(radius * math.sqrt(3) * (self.cols + (self.rows-1)/2) + 2*margin)
-        height = int(radius * 1.5 * (self.rows-1) + 2*margin + radius)
+        if align_foundry_grid:
+            margin_x = radius * math.sqrt(3)
+            margin_y = radius
+            width = math.ceil(radius * math.sqrt(3) * (self.cols + 1))
+            height = math.ceil(radius * (1.5 * (self.rows - 1) + 2))
+        else:
+            margin_x = margin_y = radius + 30 * scale
+            width = int(radius * math.sqrt(3) * (self.cols + (self.rows-1)/2) + 2*margin_x)
+            height = int(radius * 1.5 * (self.rows-1) + 2*margin_y + radius)
         image = Image.new("RGB", (width, height), BG)
         d = ImageDraw.Draw(image)
         coord_font = load_font(max(10, int(10*scale/2)))
@@ -747,7 +756,7 @@ class FantasyWorldBuilder:
         centers = {}
         for (q, r), data in self.cells.items():
             px, py = axial_to_pixel(q, r, radius)
-            cx, cy = px+margin, py+margin
+            cx, cy = px+margin_x, py+margin_y
             centers[(q, r)] = (cx, cy)
             grid_alpha = 128 if self.show_grid and self.half_grid_opacity else None
             terrain_image = self._terrain_hex_image(
@@ -838,6 +847,65 @@ class FantasyWorldBuilder:
             messagebox.showinfo("Export abgeschlossen", f"PNG gespeichert:\n{path}")
         except OSError as exc:
             messagebox.showerror("Exportfehler", str(exc))
+
+    def export_foundry(self):
+        path = filedialog.asksaveasfilename(
+            title="Karte für Foundry VTT exportieren", defaultextension=".png",
+            filetypes=[("PNG-Bild", "*.png")]
+        )
+        if not path:
+            return
+
+        png_path = Path(path)
+        json_path = png_path.with_suffix(".json")
+        if json_path.exists() and not messagebox.askyesno(
+                "Datei überschreiben",
+                f"Die Datei existiert bereits:\n{json_path}\n\nÜberschreiben?"):
+            return
+
+        try:
+            image = self.render_png(scale=3, align_foundry_grid=True)
+            image.save(png_path, "PNG")
+            radius = int(self.hex_size * 3)
+            scene_data = {
+                "name": png_path.stem,
+                "navigation": True,
+                "background": {"src": png_path.name},
+                "img": png_path.name,
+                "width": image.width,
+                "height": image.height,
+                "padding": 0,
+                "backgroundColor": BG,
+                "grid": {
+                    "type": 2,
+                    "size": radius * 2,
+                    "distance": 1,
+                    "units": "",
+                    "color": "#000000",
+                    "alpha": 0.2,
+                },
+                "initial": {
+                    "x": image.width / 2,
+                    "y": image.height / 2,
+                    "scale": 1,
+                },
+                "tokenVision": False,
+            }
+            with json_path.open("w", encoding="utf-8") as file:
+                json.dump(scene_data, file, ensure_ascii=False, indent=2)
+            messagebox.showinfo(
+                "Export abgeschlossen",
+                f"PNG gespeichert:\n{png_path}\n\n"
+                f"Foundry-Szenen-JSON gespeichert:\n{json_path}\n\n"
+                "Lade das PNG in deinen Foundry-Datenordner hoch und importiere "
+                "das JSON über das Szenenverzeichnis. Die Szene ist bereits auf "
+                "das pointy-top Hex-Raster und die PNG-Größe eingestellt."
+            )
+        except OSError as exc:
+            messagebox.showerror(
+                "Exportfehler",
+                f"Die Foundry-Dateien konnten nicht vollständig gespeichert werden:\n{exc}"
+            )
 
 
 if __name__ == "__main__":
