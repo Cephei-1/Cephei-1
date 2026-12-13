@@ -38,15 +38,17 @@ BIOMES = {
     "Dschungel": "#276B45",
     "Stadt": "#858585",
     "Sumpf": "#064B06",
+    "Wiese": "#A4CE56",
 }
 TERRAIN_BACKGROUNDS = {
-    "Wald": "grassBright1.png",
+    "Wald": "grassBright2.png",
     "Wasser": "wasser1.png",
-    "Eis": "snow.png",
-    "Wüste": "desert1.png",
+    "Eis": "snow1.png",
+    "Wüste": "desert2.png",
     "Dschungel": "grass1.png",
-    "Stadt": "DQ_floor_natural_stone_gray_02.png",
-    "Sumpf": "swamp1.png",
+    "Stadt": "city1.png",
+    "Sumpf": "swamp2.png",
+    "Wiese": "grassBright3.png",
 }
 FEATURES = ["Keins", "Berge", "Fluss", "Straße", "Burg", "Dorf"]
 FEATURE_COLORS = {
@@ -304,7 +306,7 @@ class FantasyWorldBuilder:
                 line = ttk.Frame(self.options_frame)
                 line.pack(fill="x", pady=1)
                 sw = tk.Canvas(line, width=17, height=17, highlightthickness=0)
-                sw.create_rectangle(1, 1, 16, 16, fill=color, outline=GRID, opacity=0.5)
+                sw.create_rectangle(1, 1, 16, 16, fill=color, outline=GRID)
                 sw.pack(side="left", padx=(0, 6))
                 ttk.Radiobutton(line, text=name, value=name,
                                 variable=self.current_tool).pack(side="left")
