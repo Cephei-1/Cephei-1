@@ -27,7 +27,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, filedialog, messagebox, colorchooser
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageTk
 
 
 BIOMES = {
@@ -171,6 +171,7 @@ class FantasyWorldBuilder:
         self.offset_x = 30
         self.offset_y = 30
         self.show_grid = True
+        self.half_grid_opacity = False
         self.show_coords = False
         self.current_tool = tk.StringVar(value="Wald")
         self.tool_type = tk.StringVar(value="biome")
@@ -236,9 +237,13 @@ class FantasyWorldBuilder:
         ttk.Scale(side, from_=16, to=48, variable=self.hex_var,
                   command=self.change_hex_size).pack(fill="x")
         self.grid_var = tk.BooleanVar(value=True)
+        self.grid_opacity_var = tk.BooleanVar(value=False)
         self.coords_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(side, text="Hex-Grenzen anzeigen", variable=self.grid_var,
                         command=self.toggle_grid).pack(anchor="w")
+        ttk.Checkbutton(side, text="Hex-Raster 50% Deckkraft",
+                        variable=self.grid_opacity_var,
+                        command=self.toggle_grid_opacity).pack(anchor="w")
         ttk.Checkbutton(side, text="Koordinaten anzeigen", variable=self.coords_var,
                         command=self.toggle_coords).pack(anchor="w")
 
@@ -346,6 +351,10 @@ class FantasyWorldBuilder:
         self.show_grid = self.grid_var.get()
         self.draw_map()
 
+    def toggle_grid_opacity(self):
+        self.half_grid_opacity = self.grid_opacity_var.get()
+        self.draw_map()
+
     def toggle_coords(self):
         self.show_coords = self.coords_var.get()
         self.draw_map()
@@ -416,7 +425,9 @@ class FantasyWorldBuilder:
         # von später gezeichneten Hexfeldern übermalt werden.
         for (q, r), data in self.cells.items():
             cx, cy = self.cell_center(q, r)
-            self.draw_terrain_hex(cx, cy, radius, data["biome"], q, r)
+            grid_alpha = 128 if self.show_grid and self.half_grid_opacity else None
+            self.draw_terrain_hex(cx, cy, radius, data["biome"], q, r,
+                                  grid_alpha=grid_alpha, grid_width=line_width)
             max_x = max(max_x, cx + radius + 10)
             max_y = max(max_y, cy + radius + 10)
 
@@ -442,7 +453,7 @@ class FantasyWorldBuilder:
                 self.draw_feature(cx, cy, radius, feature)
 
             pts = hex_points(cx, cy, radius)
-            if self.show_grid:
+            if self.show_grid and not self.half_grid_opacity:
                 self.canvas.create_polygon(pts, fill="", outline=GRID, width=line_width)
             if self.show_coords and radius >= 12:
                 self.canvas.create_text(cx, cy + radius * 0.63,
@@ -475,7 +486,8 @@ class FantasyWorldBuilder:
                                 smooth=True, splinesteps=20,
                                 capstyle=tk.ROUND, joinstyle=tk.ROUND)
 
-    def _terrain_hex_image(self, biome, radius, q, r):
+    def _terrain_hex_image(self, biome, radius, q, r, grid_alpha=None,
+                           grid_width=1):
         size = max(1, int(math.ceil(radius * 2)))
         if biome not in self._terrain_source_cache:
             filename = TERRAIN_BACKGROUNDS[biome]
@@ -503,13 +515,28 @@ class FantasyWorldBuilder:
         ImageDraw.Draw(mask).polygon(
             hex_points(size / 2, size / 2, radius), fill=255)
         texture.putalpha(mask)
+        if grid_alpha is not None:
+            grid_layer = Image.new("RGBA", texture.size, (*(
+                int(GRID[index:index + 2], 16) for index in (1, 3, 5)), 0))
+            line_alpha = Image.new("L", texture.size, 0)
+            ImageDraw.Draw(line_alpha).line(
+                hex_points(size / 2, size / 2, radius) +
+                [hex_points(size / 2, size / 2, radius)[0]],
+                fill=grid_alpha, width=max(1, int(round(grid_width))),
+                joint="curve")
+            grid_layer.putalpha(ImageChops.multiply(line_alpha, mask))
+            texture = Image.alpha_composite(texture, grid_layer)
         return texture
 
-    def draw_terrain_hex(self, cx, cy, radius, biome, q, r):
-        cache_key = (biome, int(math.ceil(radius * 2)), radius, q, r)
+    def draw_terrain_hex(self, cx, cy, radius, biome, q, r, grid_alpha=None,
+                         grid_width=1):
+        cache_key = (biome, int(math.ceil(radius * 2)), radius, q, r,
+                     grid_alpha, grid_width)
         photo = self._terrain_photo_cache.get(cache_key)
         if photo is None:
-            image = self._terrain_hex_image(biome, radius, q, r)
+            image = self._terrain_hex_image(
+                biome, radius, q, r, grid_alpha=grid_alpha,
+                grid_width=grid_width)
             photo = ImageTk.PhotoImage(image, master=self.canvas)
             self._terrain_photo_cache[cache_key] = photo
         self.canvas.create_image(cx, cy, image=photo)
@@ -722,7 +749,10 @@ class FantasyWorldBuilder:
             px, py = axial_to_pixel(q, r, radius)
             cx, cy = px+margin, py+margin
             centers[(q, r)] = (cx, cy)
-            terrain_image = self._terrain_hex_image(data["biome"], radius, q, r)
+            grid_alpha = 128 if self.show_grid and self.half_grid_opacity else None
+            terrain_image = self._terrain_hex_image(
+                data["biome"], radius, q, r, grid_alpha=grid_alpha,
+                grid_width=max(2, scale))
             left = int(round(cx - terrain_image.width / 2))
             top = int(round(cy - terrain_image.height / 2))
             image.paste(terrain_image, (left, top), terrain_image)
@@ -750,7 +780,7 @@ class FantasyWorldBuilder:
             if data["feature"] not in ("Keins", "Fluss", "Straße"):
                 self.draw_pil_feature(d, cx, cy, radius, data["feature"], scale)
             pts = hex_points(cx, cy, radius)
-            if self.show_grid:
+            if self.show_grid and not self.half_grid_opacity:
                 d.line(pts+[pts[0]], fill=GRID, width=max(2, scale))
             if self.show_coords:
                 d.text((cx, cy+radius*.62), f"{q},{r}", fill="#1C2428",
