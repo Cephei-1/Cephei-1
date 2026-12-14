@@ -67,9 +67,9 @@ FEATURE_ICON_COVERAGE = {
     "Insel": 1,
     "Burg": 1.2,
     "See": 1,
-    "Haus1": 1.2,
-    "Haus2": 1,
-    "Oase1": 1.2,
+    "Haus1": 1.1,
+    "Haus2": 0.5,
+    "Oase1": 1.5,
     "Dorf1": 1.2,
     "Höhle": 1,
 }
