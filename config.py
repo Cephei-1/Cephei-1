@@ -26,10 +26,14 @@ TERRAIN_FOREGROUNDS = {
         "bushGreen.webp",
         "junglePlant1.webp",
         "junglePlant2.webp",
+        "jungle-treetops2_150dpi.webp",
+        "jungle-treetops3_150dpi.webp",
     ),
         "Wald": (
         "treetop1.webp",
         "treetop2.webp",
+        "treetop3.webp",
+        "treeline02-canopy.webp",
     ),
 }
 FEATURES = ["Keins", "Berge", "Fluss", "Straße", "Burg", "Dorf"]

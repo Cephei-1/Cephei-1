@@ -16,6 +16,11 @@ def load_plant(filename):
         return source.convert("RGBA")
 
 
+@lru_cache(maxsize=256)
+def resize_plant(filename, width, height):
+    return load_plant(filename).resize((width, height), Image.LANCZOS)
+
+
 def _cell_biome_mask(position, biome, cells, centers, radius):
     local_cells = {position}
     for neighbor in hex_neighbors(*position):
@@ -90,7 +95,7 @@ def _place_plant(
     source = load_plant(filename)
     height = max(1, int(radius * scale))
     width = max(1, int(source.width * height / source.height))
-    plant = source.resize((width, height), Image.LANCZOS)
+    plant = resize_plant(filename, width, height)
     half_diagonal = math.hypot(width / 2, height / 2)
     best_center = None
     best_score = float("-inf")
@@ -142,17 +147,17 @@ def _placements_for_cell(position, cells, centers, radius):
         for filename in filenames
     ]
 
-    small_plant_filenames = (
-        ("junglePlant1.webp", "junglePlant2.webp")
-        if biome == "Dschungel"
-        else filenames
-    )
-    for filename in small_plant_filenames:
-        if filename in filenames:
-            plants.extend(
-                (filename, rng.uniform(0.3, 0.5))
-                for _ in range(rng.randint(1, 3))
-            )
+    # small_plant_filenames = (
+    #     ("junglePlant1.webp", "junglePlant2.webp")
+    #     if biome == "Dschungel"
+    #     else filenames
+    # )
+    # for filename in small_plant_filenames:
+    #     if filename in filenames:
+    #         plants.extend(
+    #             (filename, rng.uniform(0.3, 0.5))
+    #             for _ in range(rng.randint(1, 3))
+    #         )
 
     rng.shuffle(plants)
     placements = []
