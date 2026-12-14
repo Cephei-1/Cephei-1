@@ -16,7 +16,7 @@ from world_generator import WorldGenerator
 class FantasyWorldBuilder:
     def __init__(self, root):
         self.root = root
-        root.title("SnuX presents – Hexmap-Editor")
+        root.title("SnuX presents – Hexmap-Creator")
         root.geometry("1400x900")
         root.minsize(980, 650)
 
