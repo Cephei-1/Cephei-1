@@ -348,13 +348,26 @@ class CanvasRenderer:
                         py + handle_radius,
                         fill=(
                             "#F4B942"
-                            if self.app.selected_route_point
-                            == (stroke_index, point_index)
+                            if (
+                                (stroke_index, point_index)
+                                in self.app.selected_route_points
+                                or self.app.selected_route_point
+                                == (stroke_index, point_index)
+                            )
                             else "#FFF8D6"
                         ),
                         outline="#333333",
                         width=max(1, self.app.zoom),
                     )
+
+        if self.app.route_selection_box is not None:
+            self.canvas.create_rectangle(
+                *self.app.route_selection_box,
+                fill="#7AA6C2",
+                stipple="gray25",
+                outline="#426F8B",
+                dash=(4, 2),
+            )
 
         self.canvas.configure(
             scrollregion=(0, 0, max_x + 20, max_y + 20)

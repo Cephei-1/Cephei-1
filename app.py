@@ -38,6 +38,10 @@ class FantasyWorldBuilder:
         self.current_route_stroke = None
         self.current_route_feature = None
         self.selected_route_point = None
+        self.selected_route_points = set()
+        self.route_drag_mode = None
+        self.route_drag_last = None
+        self.route_selection_box = None
         self.pencil_button = None
         self.finish_route_button = None
         self.project_path = None
@@ -336,7 +340,8 @@ class FantasyWorldBuilder:
             side,
             text="Malen: linke Maustaste\n"
                  "Fluss/Straße: Bleistift, Zeichnen beenden, Punkte ziehen "
-                 "oder auf der Linie klicken; Wegpunkt anklicken + Entf löscht\n"
+                 "oder auf der Linie klicken; auf freier Fläche ziehen, "
+                 "um Punkte gemeinsam zu wählen und zu bewegen; Entf löscht\n"
                  "Strg+Z: letzte 10 Kartenaktionen rückgängig machen\n"
                  "Verschieben: mittlere Maustaste oder Leertaste + Ziehen\n"
                  "Mausrad: Zoom",
@@ -493,16 +498,23 @@ class FantasyWorldBuilder:
             self.current_tool.set(event.widget.get())
         if self.route_mode == "pencil":
             self.finish_route_drawing()
-        self.selected_route_point = None
+        self._clear_route_selection()
         self.update_route_controls()
         self.draw_map()
+
+    def _clear_route_selection(self):
+        self.selected_route_point = None
+        self.selected_route_points.clear()
+        self.route_drag_mode = None
+        self.route_drag_last = None
+        self.route_selection_box = None
 
     def start_route_drawing(self):
         if self.current_tool.get() not in ("Fluss", "Straße"):
             return
         self.route_mode = "pencil"
         self.current_route_stroke = None
-        self.selected_route_point = None
+        self._clear_route_selection()
         self.update_route_controls()
         self.draw_map()
 
@@ -519,7 +531,7 @@ class FantasyWorldBuilder:
         self._commit_undo_action()
         self.current_route_feature = None
         self.route_mode = "edit"
-        self.selected_route_point = None
+        self._clear_route_selection()
         self.update_route_controls()
         self.draw_map()
 
@@ -546,7 +558,7 @@ class FantasyWorldBuilder:
         self.route_mode = "edit"
         self.current_route_stroke = None
         self.current_route_feature = None
-        self.selected_route_point = None
+        self._clear_route_selection()
         self.update_route_controls()
         self.cols = cols
         self.rows = rows
@@ -571,7 +583,7 @@ class FantasyWorldBuilder:
         self.route_mode = "edit"
         self.current_route_stroke = None
         self.current_route_feature = None
-        self.selected_route_point = None
+        self._clear_route_selection()
         self.update_route_controls()
         self.draw_map()
 
@@ -671,7 +683,7 @@ class FantasyWorldBuilder:
         self.route_mode = "edit"
         self.current_route_stroke = None
         self.current_route_feature = None
-        self.selected_route_point = None
+        self._clear_route_selection()
         self.update_route_controls()
         self.draw_map()
         return "break"
@@ -681,23 +693,32 @@ class FantasyWorldBuilder:
             self.tool_type.get() != "feature"
             or self.current_tool.get() not in ("Fluss", "Straße")
             or self.route_mode != "edit"
-            or self.selected_route_point is None
         ):
             return "break"
-        stroke_index, point_index = self.selected_route_point
+        selected_points = self.selected_route_points or (
+            {self.selected_route_point}
+            if self.selected_route_point is not None
+            else set()
+        )
+        if not selected_points:
+            return "break"
         paths = self.hex_map.paths[self.current_tool.get()]
-        if (
-            stroke_index >= len(paths)
-            or point_index >= len(paths[stroke_index])
-        ):
-            self.selected_route_point = None
+        valid_points = {
+            (stroke_index, point_index)
+            for stroke_index, point_index in selected_points
+            if 0 <= stroke_index < len(paths)
+            and 0 <= point_index < len(paths[stroke_index])
+        }
+        if not valid_points:
+            self._clear_route_selection()
             return "break"
         self._begin_undo_action()
-        stroke = paths[stroke_index]
-        stroke.pop(point_index)
-        if len(stroke) < 2:
-            paths.pop(stroke_index)
-        self.selected_route_point = None
+        for stroke_index, point_index in sorted(valid_points, reverse=True):
+            paths[stroke_index].pop(point_index)
+        for stroke_index in range(len(paths) - 1, -1, -1):
+            if len(paths[stroke_index]) < 2:
+                paths.pop(stroke_index)
+        self._clear_route_selection()
         self._commit_undo_action()
         self.draw_map()
         return "break"
@@ -750,7 +771,29 @@ class FantasyWorldBuilder:
         self.current_route_stroke = None
         self.current_route_feature = None
         if self.route_mode == "pencil":
-            self.selected_route_point = None
+            self._clear_route_selection()
+        elif self.route_drag_mode == "box" and self.route_selection_box:
+            left, top, right, bottom = self.route_selection_box
+            left, right = sorted((left, right))
+            top, bottom = sorted((top, bottom))
+            self.selected_route_points = {
+                (stroke_index, point_index)
+                for stroke_index, stroke in enumerate(
+                    self.hex_map.paths.get(self.current_tool.get(), [])
+                )
+                for point_index, point in enumerate(stroke)
+                for px, py in [self.route_point_to_canvas(point)]
+                if left <= px <= right and top <= py <= bottom
+            }
+            self.selected_route_point = (
+                min(self.selected_route_points)
+                if self.selected_route_points
+                else None
+            )
+        self.route_drag_mode = None
+        self.route_drag_last = None
+        self.route_selection_box = None
+        self.draw_map()
 
     def paint_cell(self, x, y):
         cell = self.find_cell(x, y)
@@ -807,10 +850,16 @@ class FantasyWorldBuilder:
             for point_index, point in enumerate(stroke):
                 px, py = self.route_point_to_canvas(point)
                 if math.hypot(x - px, y - py) <= hit_radius:
-                    self.selected_route_point = (
+                    point_index_pair = (
                         stroke_index,
                         point_index,
                     )
+                    if point_index_pair not in self.selected_route_points:
+                        self.selected_route_points = {point_index_pair}
+                    self.selected_route_point = point_index_pair
+                    self.route_drag_mode = "move"
+                    self.route_drag_last = (x, y)
+                    self.route_selection_box = None
                     return
 
         radius = self.hex_size * self.zoom
@@ -847,6 +896,10 @@ class FantasyWorldBuilder:
                     )
         if nearest is None:
             self.selected_route_point = None
+            self.selected_route_points.clear()
+            self.route_drag_mode = "box"
+            self.route_drag_last = (x, y)
+            self.route_selection_box = (x, y, x, y)
             return
         _, stroke_index, point_index, fraction = nearest
         stroke = paths[stroke_index]
@@ -858,17 +911,37 @@ class FantasyWorldBuilder:
         self._begin_undo_action()
         stroke.insert(point_index + 1, point)
         self.selected_route_point = (stroke_index, point_index + 1)
+        self.selected_route_points = {self.selected_route_point}
+        self.route_drag_mode = "move"
+        self.route_drag_last = (x, y)
+        self.route_selection_box = None
 
     def move_route_point(self, x, y):
-        if self.selected_route_point is None:
+        if self.route_drag_mode == "box":
+            if self.route_drag_last is None:
+                return
+            start_x, start_y = self.route_drag_last
+            self.route_selection_box = (start_x, start_y, x, y)
+            self.draw_map()
             return
-        stroke_index, point_index = self.selected_route_point
-        stroke = self.hex_map.paths[self.current_tool.get()][stroke_index]
-        point = self.route_point_from_canvas(x, y)
-        if stroke[point_index] == point:
+        if self.route_drag_mode != "move" or not self.selected_route_points:
+            return
+        if self.route_drag_last is None:
+            return
+        last_x, last_y = self.route_drag_last
+        delta_x = (x - last_x) / (self.hex_size * self.zoom)
+        delta_y = (y - last_y) / (self.hex_size * self.zoom)
+        if delta_x == 0 and delta_y == 0:
             return
         self._begin_undo_action()
-        stroke[point_index] = point
+        paths = self.hex_map.paths[self.current_tool.get()]
+        for stroke_index, point_index in self.selected_route_points:
+            point_x, point_y = paths[stroke_index][point_index]
+            paths[stroke_index][point_index] = (
+                point_x + delta_x,
+                point_y + delta_y,
+            )
+        self.route_drag_last = (x, y)
         self.draw_map()
 
     def find_cell(self, x, y):
@@ -914,7 +987,7 @@ class FantasyWorldBuilder:
         self.route_mode = "edit"
         self.current_route_stroke = None
         self.current_route_feature = None
-        self.selected_route_point = None
+        self._clear_route_selection()
         self.update_route_controls()
         self.draw_map()
 
@@ -951,7 +1024,7 @@ class FantasyWorldBuilder:
             self.route_mode = "edit"
             self.current_route_stroke = None
             self.current_route_feature = None
-            self.selected_route_point = None
+            self._clear_route_selection()
             self.update_route_controls()
             self.cols = self.hex_map.cols
             self.rows = self.hex_map.rows
