@@ -142,13 +142,17 @@ def _placements_for_cell(position, cells, centers, radius):
         for filename in filenames
     ]
 
-    if biome == "Dschungel":
-        for filename in ("junglePlant1.webp", "junglePlant2.webp"):
-            if filename in filenames:
-                plants.extend(
-                    (filename, rng.uniform(0.3, 0.5))
-                    for _ in range(rng.randint(1, 3))
-                )
+    small_plant_filenames = (
+        ("junglePlant1.webp", "junglePlant2.webp")
+        if biome == "Dschungel"
+        else filenames
+    )
+    for filename in small_plant_filenames:
+        if filename in filenames:
+            plants.extend(
+                (filename, rng.uniform(0.3, 0.5))
+                for _ in range(rng.randint(1, 3))
+            )
 
     rng.shuffle(plants)
     placements = []

@@ -10,7 +10,7 @@ Start:
 Enthalten:
 - Kartengröße frei einstellen
 - Diverse Biome 
-- Zufällige Pflanzen-Ebene im Dschungel-Biom
+- Zufällige Pflanzen-Ebene in unterstützten Biomen
 - Zoomen und Verschieben der Karte
 - Biome und Kartenelemente auf Hexfelder malen
 - Berge, Flüsse, Straßen, Burgen und Dörfer
