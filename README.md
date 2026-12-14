@@ -14,6 +14,7 @@ Enthalten:
 - Zoomen und Verschieben der Karte
 - Biome und Kartenelemente auf Hexfelder malen
 - Flüsse und Straßen mit dem Bleistift frei zeichnen und über Wegpunkte bearbeiten
+- Wegpunkte mit Entf löschen und die letzten 10 Kartenaktionen mit Strg+Z rückgängig machen
 - Berge, Flüsse, Straßen, Burgen und Dörfer
 - Zufallsgenerator mit einstellbarer Biome-Verteilung
 - Hex-Raster, Koordinaten und Hexgröße ein-/ausblenden bzw. ändern

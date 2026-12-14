@@ -3,6 +3,7 @@ import math
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, filedialog, messagebox
+from copy import deepcopy
 
 from canvas_renderer import CanvasRenderer
 from config import BG, BIOMES, FEATURES, GRID
@@ -42,6 +43,8 @@ class FantasyWorldBuilder:
         self.project_path = None
         self.world_generator = WorldGenerator()
         self.project_store = ProjectStore()
+        self.undo_history = []
+        self.pending_undo_state = None
 
         self._build_ui()
         self.canvas_renderer = CanvasRenderer(
@@ -333,7 +336,8 @@ class FantasyWorldBuilder:
             side,
             text="Malen: linke Maustaste\n"
                  "Fluss/Straße: Bleistift, Zeichnen beenden, Punkte ziehen "
-                 "oder auf der Linie klicken\n"
+                 "oder auf der Linie klicken; Wegpunkt anklicken + Entf löscht\n"
+                 "Strg+Z: letzte 10 Kartenaktionen rückgängig machen\n"
                  "Verschieben: mittlere Maustaste oder Leertaste + Ziehen\n"
                  "Mausrad: Zoom",
             justify="left",
@@ -382,6 +386,8 @@ class FantasyWorldBuilder:
             "<KeyRelease-space>",
             lambda event: setattr(self, "pan_start", None),
         )
+        self.root.bind_all("<Control-z>", self.undo_action)
+        self.root.bind_all("<Delete>", self.delete_selected_route_point)
         self.canvas.focus_set()
 
     def update_tool_options(self):
@@ -510,6 +516,7 @@ class FantasyWorldBuilder:
                 if self.current_route_stroke in paths:
                     paths.remove(self.current_route_stroke)
             self.current_route_stroke = None
+        self._commit_undo_action()
         self.current_route_feature = None
         self.route_mode = "edit"
         self.selected_route_point = None
@@ -533,7 +540,9 @@ class FantasyWorldBuilder:
             "Die aktuelle Karte wird ersetzt. Fortfahren?",
         ):
             return
+        previous_state = self._capture_map_state()
         self.hex_map.resize(cols, rows)
+        self._record_undo_state(previous_state)
         self.route_mode = "edit"
         self.current_route_stroke = None
         self.current_route_feature = None
@@ -550,6 +559,7 @@ class FantasyWorldBuilder:
             "Alle Biome und Elemente entfernen?",
         ):
             return
+        previous_state = self._capture_map_state()
         for data in self.hex_map.cells.values():
             data.update(
                 biome="Wasser",
@@ -557,6 +567,7 @@ class FantasyWorldBuilder:
                 routes={"Fluss": [], "Straße": []},
             )
         self.hex_map.paths = {"Fluss": [], "Straße": []}
+        self._record_undo_state(previous_state)
         self.route_mode = "edit"
         self.current_route_stroke = None
         self.current_route_feature = None
@@ -616,6 +627,81 @@ class FantasyWorldBuilder:
         if hasattr(self, "canvas_renderer"):
             self.canvas_renderer.draw_map()
 
+    def _capture_map_state(self):
+        return {
+            "cols": self.hex_map.cols,
+            "rows": self.hex_map.rows,
+            "cells": deepcopy(self.hex_map.cells),
+            "paths": deepcopy(self.hex_map.paths),
+            "hex_size": self.hex_size,
+        }
+
+    def _record_undo_state(self, state):
+        if state == self._capture_map_state():
+            return
+        self.undo_history.append(state)
+        del self.undo_history[:-10]
+
+    def _begin_undo_action(self):
+        if self.pending_undo_state is None:
+            self.pending_undo_state = self._capture_map_state()
+
+    def _commit_undo_action(self):
+        if self.pending_undo_state is None:
+            return
+        state = self.pending_undo_state
+        self.pending_undo_state = None
+        self._record_undo_state(state)
+
+    def undo_action(self, _event=None):
+        self._commit_undo_action()
+        if not self.undo_history:
+            return "break"
+        state = self.undo_history.pop()
+        self.hex_map.cols = state["cols"]
+        self.hex_map.rows = state["rows"]
+        self.hex_map.cells = state["cells"]
+        self.hex_map.paths = state["paths"]
+        self.cols = state["cols"]
+        self.rows = state["rows"]
+        self.hex_size = state["hex_size"]
+        self.cols_var.set(self.cols)
+        self.rows_var.set(self.rows)
+        self.hex_var.set(self.hex_size)
+        self.route_mode = "edit"
+        self.current_route_stroke = None
+        self.current_route_feature = None
+        self.selected_route_point = None
+        self.update_route_controls()
+        self.draw_map()
+        return "break"
+
+    def delete_selected_route_point(self, _event=None):
+        if (
+            self.tool_type.get() != "feature"
+            or self.current_tool.get() not in ("Fluss", "Straße")
+            or self.route_mode != "edit"
+            or self.selected_route_point is None
+        ):
+            return "break"
+        stroke_index, point_index = self.selected_route_point
+        paths = self.hex_map.paths[self.current_tool.get()]
+        if (
+            stroke_index >= len(paths)
+            or point_index >= len(paths[stroke_index])
+        ):
+            self.selected_route_point = None
+            return "break"
+        self._begin_undo_action()
+        stroke = paths[stroke_index]
+        stroke.pop(point_index)
+        if len(stroke) < 2:
+            paths.pop(stroke_index)
+        self.selected_route_point = None
+        self._commit_undo_action()
+        self.draw_map()
+        return "break"
+
     def paint_event(self, event):
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
@@ -660,9 +746,11 @@ class FantasyWorldBuilder:
             )
             if self.current_route_stroke in paths:
                 paths.remove(self.current_route_stroke)
+        self._commit_undo_action()
         self.current_route_stroke = None
         self.current_route_feature = None
-        self.selected_route_point = None
+        if self.route_mode == "pencil":
+            self.selected_route_point = None
 
     def paint_cell(self, x, y):
         cell = self.find_cell(x, y)
@@ -670,10 +758,12 @@ class FantasyWorldBuilder:
             return
         self.drag_last = cell
         data = self.hex_map.cells[cell]
-        if self.tool_type.get() == "biome":
-            data["biome"] = self.current_tool.get()
-        else:
-            data["feature"] = self.current_tool.get()
+        key = "biome" if self.tool_type.get() == "biome" else "feature"
+        value = self.current_tool.get()
+        if data[key] == value:
+            return
+        self._begin_undo_action()
+        data[key] = value
         self.draw_map()
 
     def route_point_from_canvas(self, x, y):
@@ -701,6 +791,7 @@ class FantasyWorldBuilder:
         if math.hypot(x - last_x, y - last_y) < max(2, 4 * self.zoom):
             return
         if len(self.current_route_stroke) == 1:
+            self._begin_undo_action()
             self.hex_map.paths.setdefault(
                 self.current_route_feature,
                 [],
@@ -764,6 +855,7 @@ class FantasyWorldBuilder:
             start[0] + fraction * (end[0] - start[0]),
             start[1] + fraction * (end[1] - start[1]),
         )
+        self._begin_undo_action()
         stroke.insert(point_index + 1, point)
         self.selected_route_point = (stroke_index, point_index + 1)
 
@@ -772,7 +864,11 @@ class FantasyWorldBuilder:
             return
         stroke_index, point_index = self.selected_route_point
         stroke = self.hex_map.paths[self.current_tool.get()][stroke_index]
-        stroke[point_index] = self.route_point_from_canvas(x, y)
+        point = self.route_point_from_canvas(x, y)
+        if stroke[point_index] == point:
+            return
+        self._begin_undo_action()
+        stroke[point_index] = point
         self.draw_map()
 
     def find_cell(self, x, y):
@@ -809,10 +905,12 @@ class FantasyWorldBuilder:
             "Die aktuelle Karte durch eine neue Welt ersetzen?",
         ):
             return
+        previous_state = self._capture_map_state()
         self.world_generator.generate(
             self.hex_map,
             self.randomness.get(),
         )
+        self._record_undo_state(previous_state)
         self.route_mode = "edit"
         self.current_route_stroke = None
         self.current_route_feature = None
@@ -846,7 +944,10 @@ class FantasyWorldBuilder:
         if not path:
             return
         try:
+            previous_state = self._capture_map_state()
             hex_size = self.project_store.load(path, self.hex_map)
+            self.hex_size = hex_size
+            self._record_undo_state(previous_state)
             self.route_mode = "edit"
             self.current_route_stroke = None
             self.current_route_feature = None
@@ -854,7 +955,6 @@ class FantasyWorldBuilder:
             self.update_route_controls()
             self.cols = self.hex_map.cols
             self.rows = self.hex_map.rows
-            self.hex_size = hex_size
             self.cols_var.set(self.cols)
             self.rows_var.set(self.rows)
             self.hex_var.set(self.hex_size)

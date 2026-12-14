@@ -329,11 +329,11 @@ class CanvasRenderer:
             and self.app.current_tool.get() in ("Fluss", "Straße")
             and self.app.route_mode == "edit"
         ):
-            for stroke in self.hex_map.paths.get(
+            for stroke_index, stroke in enumerate(self.hex_map.paths.get(
                 self.app.current_tool.get(),
                 [],
-            ):
-                for x, y in stroke:
+            )):
+                for point_index, (x, y) in enumerate(stroke):
                     px = (
                         radius + 24 + self.app.offset_x + x * radius
                     )
@@ -346,7 +346,12 @@ class CanvasRenderer:
                         py - handle_radius,
                         px + handle_radius,
                         py + handle_radius,
-                        fill="#FFF8D6",
+                        fill=(
+                            "#F4B942"
+                            if self.app.selected_route_point
+                            == (stroke_index, point_index)
+                            else "#FFF8D6"
+                        ),
                         outline="#333333",
                         width=max(1, self.app.zoom),
                     )
