@@ -39,6 +39,8 @@ class ProjectStore:
                 item = payload["cells"].get(f"{q},{r}", {})
                 biome = item.get("biome", "Wasser")
                 feature = item.get("feature", "Keins")
+                if feature == "Dorf":
+                    feature = "Dorf1"
                 if biome not in BIOMES or feature not in FEATURES:
                     raise ValueError("Unbekanntes Biom oder Kartenelement.")
                 routes = item.get("routes")

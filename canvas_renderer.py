@@ -5,7 +5,13 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageTk
 
-from config import BG, GRID, TERRAIN_BACKGROUNDS
+from config import (
+    BG,
+    FEATURE_ICON_COVERAGE,
+    FEATURE_ICONS,
+    GRID,
+    TERRAIN_BACKGROUNDS,
+)
 from geometry import (
     edge_midpoint,
     edge_seed,
@@ -23,6 +29,8 @@ class CanvasRenderer:
         self.photo_cache = {}
         self.source_cache = {}
         self.sampling_cache = {}
+        self.feature_icon_sources = {}
+        self.feature_icon_photo_cache = {}
         self.render_radius = None
         self.foreground_cache = TerrainForegroundCache()
         self.foreground_photo_cache = {}
@@ -31,6 +39,7 @@ class CanvasRenderer:
         if radius != self.render_radius:
             self.photo_cache.clear()
             self.sampling_cache.clear()
+            self.feature_icon_photo_cache.clear()
             self.render_radius = radius
 
     def terrain_hex_image(
@@ -133,62 +142,39 @@ class CanvasRenderer:
         self.canvas.create_image(cx, cy, image=photo)
 
     def draw_feature(self, cx, cy, radius, feature):
-        if feature == "Berge":
-            s = radius * 0.48
-            self.canvas.create_polygon(
-                cx - s, cy + s * 0.35,
-                cx, cy - s,
-                cx + s, cy + s * 0.35,
-                fill="#77736B",
-                outline="#37332E",
-                width=1.5,
-            )
-            self.canvas.create_polygon(
-                cx - s * 0.22, cy - s * 0.55,
-                cx, cy - s,
-                cx + s * 0.23, cy - s * 0.55,
-                fill="#F2F0E9",
-                outline="",
-            )
-        elif feature == "Burg":
-            s = radius * 0.38
-            self.canvas.create_rectangle(
-                cx - s, cy - s * 0.35, cx + s, cy + s * 0.55,
-                fill="#D9D4C7", outline="#4D4A45", width=2,
-            )
-            self.canvas.create_rectangle(
-                cx - s * 1.1, cy - s * 0.7,
-                cx - s * 0.48, cy + s * 0.55,
-                fill="#B9B3A7", outline="#4D4A45",
-            )
-            self.canvas.create_rectangle(
-                cx + s * 0.48, cy - s * 0.7,
-                cx + s * 1.1, cy + s * 0.55,
-                fill="#B9B3A7", outline="#4D4A45",
-            )
-            self.canvas.create_polygon(
-                cx - radius * 0.18, cy + s * 0.55,
-                cx, cy + s * 0.05,
-                cx + radius * 0.18, cy + s * 0.55,
-                fill="#463D35",
-            )
-        elif feature == "Dorf":
-            s = radius * 0.24
-            for dx, dy in [(-0.35, 0.1), (0.15, -0.2), (0.32, 0.28)]:
-                x, y = cx + dx * radius, cy + dy * radius
-                self.canvas.create_polygon(
-                    x - s, y,
-                    x, y - s * 0.8,
-                    x + s, y,
-                    fill="#8B3F2B",
-                    outline="#4B2D22",
+        if feature in FEATURE_ICONS:
+            icon_source = self.feature_icon_sources.get(feature)
+            if icon_source is None:
+                asset_path = (
+                    Path(__file__).resolve().parent
+                    / "assets"
+                    / "mapIcons"
+                    / FEATURE_ICONS[feature]
                 )
-                self.canvas.create_rectangle(
-                    x - s * 0.8, y,
-                    x + s * 0.8, y + s * 0.85,
-                    fill="#E0C89A",
-                    outline="#4B2D22",
+                with Image.open(asset_path) as source:
+                    icon_source = source.convert("RGBA")
+                self.feature_icon_sources[feature] = icon_source
+
+            cache_key = (feature, radius)
+            photo = self.feature_icon_photo_cache.get(cache_key)
+            if photo is None:
+                icon = icon_source.copy()
+                coverage = FEATURE_ICON_COVERAGE[feature]
+                icon.thumbnail(
+                    (
+                        max(1, int(math.ceil(radius * math.sqrt(3) * coverage))),
+                        max(1, int(math.ceil(radius * 2 * coverage))),
+                    ),
+                    Image.LANCZOS,
                 )
+                photo = ImageTk.PhotoImage(icon, master=self.canvas)
+                self.feature_icon_photo_cache[cache_key] = photo
+            icon_center_y = (
+                cy + radius - photo.height() / 2
+                if FEATURE_ICON_COVERAGE[feature] > 1
+                else cy
+            )
+            self.canvas.create_image(cx, icon_center_y, image=photo)
         elif feature == "Poi":
             s = radius * 0.1
             self.canvas.create_oval(

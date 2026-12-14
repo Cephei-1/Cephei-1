@@ -3,7 +3,13 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from config import BG, GRID, TERRAIN_BACKGROUNDS
+from config import (
+    BG,
+    FEATURE_ICON_COVERAGE,
+    FEATURE_ICONS,
+    GRID,
+    TERRAIN_BACKGROUNDS,
+)
 from geometry import (
     axial_to_pixel,
     edge_midpoint,
@@ -33,6 +39,7 @@ class PngRenderer:
         self.hex_map = hex_map
         self.app = app
         self.foreground_cache = TerrainForegroundCache()
+        self.feature_icon_sources = {}
 
     def terrain_hex_image(
         self,
@@ -93,22 +100,41 @@ class PngRenderer:
             texture = Image.alpha_composite(texture, grid_layer)
         return texture
 
-    def draw_feature(self, draw, cx, cy, radius, feature, scale):
-        s = radius * 0.4
-        w = max(2, scale * 2)
-        if feature == "Berge":
-            draw.polygon(
-                [(cx - s, cy + s * 0.4), (cx, cy - s), (cx + s, cy + s * 0.4)],
-                fill="#77736B",
-                outline="#37332E",
+    def draw_feature(self, image, draw, cx, cy, radius, feature):
+        if feature in FEATURE_ICONS:
+            icon_source = self.feature_icon_sources.get(feature)
+            if icon_source is None:
+                asset_path = (
+                    Path(__file__).resolve().parent
+                    / "assets"
+                    / "mapIcons"
+                    / FEATURE_ICONS[feature]
+                )
+                with Image.open(asset_path) as source:
+                    icon_source = source.convert("RGBA")
+                self.feature_icon_sources[feature] = icon_source
+
+            icon = icon_source.copy()
+            coverage = FEATURE_ICON_COVERAGE[feature]
+            icon.thumbnail(
+                (
+                    max(1, int(math.ceil(radius * math.sqrt(3) * coverage))),
+                    max(1, int(math.ceil(radius * 2 * coverage))),
+                ),
+                Image.LANCZOS,
             )
-            draw.polygon(
-                [
-                    (cx - s * 0.22, cy - s * 0.55),
-                    (cx, cy - s),
-                    (cx + s * 0.23, cy - s * 0.55),
-                ],
-                fill="#F2F0E9",
+            icon_top = (
+                int(round(cy + radius - icon.height))
+                if coverage > 1
+                else int(round(cy - icon.height / 2))
+            )
+            image.paste(
+                icon,
+                (
+                    int(round(cx - icon.width / 2)),
+                    icon_top,
+                ),
+                icon,
             )
         elif feature == "Fluss":
             points = [
@@ -127,32 +153,6 @@ class PngRenderer:
             ]
             draw.line(points, fill="#6F5335", width=max(5, int(radius * 0.2)), joint="curve")
             draw.line(points, fill="#D6BD8D", width=max(2, int(radius * 0.1)), joint="curve")
-        elif feature == "Burg":
-            draw.rectangle((cx - s, cy - s * 0.35, cx + s, cy + s * 0.55),
-                           fill="#D9D4C7", outline="#4D4A45", width=w)
-            draw.rectangle((cx - s * 1.1, cy - s * 0.7, cx - s * 0.48, cy + s * 0.55),
-                           fill="#B9B3A7", outline="#4D4A45", width=w)
-            draw.rectangle((cx + s * 0.48, cy - s * 0.7, cx + s * 1.1, cy + s * 0.55),
-                           fill="#B9B3A7", outline="#4D4A45", width=w)
-            draw.polygon([
-                (cx - radius * 0.18, cy + s * 0.55),
-                (cx, cy + s * 0.05),
-                (cx + radius * 0.18, cy + s * 0.55),
-            ], fill="#463D35")
-        elif feature == "Dorf":
-            s2 = radius * 0.22
-            for dx, dy in [(-0.35, 0.1), (0.15, -0.2), (0.32, 0.28)]:
-                x, y = cx + dx * radius, cy + dy * radius
-                draw.polygon([
-                    (x - s2, y),
-                    (x, y - s2 * 0.8),
-                    (x + s2, y),
-                ], fill="#8B3F2B", outline="#4B2D22")
-                draw.rectangle(
-                    (x - s2 * 0.8, y, x + s2 * 0.8, y + s2 * 0.85),
-                    fill="#E0C89A",
-                    outline="#4B2D22",
-                )
         elif feature == "Poi":
             draw.ellipse(
                 (cx - radius * 0.1, cy - radius * 0.1, cx + radius * 0.1, cy + radius * 0.1),
@@ -283,12 +283,12 @@ class PngRenderer:
             cx, cy = centers[(q, r)]
             if data["feature"] not in ("Keins", "Fluss", "Straße"):
                 self.draw_feature(
+                    image,
                     draw,
                     cx,
                     cy,
                     radius,
                     data["feature"],
-                    scale,
                 )
             points = hex_points(cx, cy, radius)
             if self.app.show_grid and not self.app.half_grid_opacity:

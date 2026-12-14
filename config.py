@@ -36,13 +36,48 @@ TERRAIN_FOREGROUNDS = {
         "treeline02-canopy.webp",
     ),
 }
-FEATURES = ["Keins", "Berge", "Fluss", "Straße", "Burg", "Dorf", "Poi"]
+FEATURES = [
+    "Keins",
+    "Berg",
+    "Insel",
+    "Fluss",
+    "Straße",
+    "Burg",
+    "See",
+    "Haus1",
+    "Haus2",
+    "Oase1",
+    "Dorf1",
+    "Poi",
+    "Höhle",
+]
+FEATURE_ICONS = {
+    "Berg": "mountain1.png",
+    "Insel": "island1.png",
+    "Burg": "castle1.png",
+    "See": "lake1.png",
+    "Haus1": "house1.png",
+    "Haus2": "house2.png",
+    "Oase1": "oasis1.png",
+    "Dorf1": "village1.png",
+    "Höhle": "cave1.png",
+}
+FEATURE_ICON_COVERAGE = {
+    "Berg": 1.2,
+    "Insel": 1,
+    "Burg": 1.2,
+    "See": 1,
+    "Haus1": 1.2,
+    "Haus2": 1,
+    "Oase1": 1.2,
+    "Dorf1": 1.2,
+    "Höhle": 1,
+}
 FEATURE_COLORS = {
-    "Berge": "#77736B",
+    "Berg": "#77736B",
     "Fluss": "#55BCEB",
     "Straße": "#B99A69",
     "Burg": "#E4E0D5",
-    "Dorf": "#A84F35",
     "Poi": "#978783",
 }
 BG = "#E8E5DC"
