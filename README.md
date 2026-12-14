@@ -5,7 +5,7 @@ Installation:
     pip install pillow
 
 Start:
-    python fantasy_world_builder.py
+    python Hexmap_Creator_v1.5.py
 
 Enthalten:
 - Kartengröße frei einstellen

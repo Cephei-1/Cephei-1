@@ -16,7 +16,7 @@ from world_generator import WorldGenerator
 class FantasyWorldBuilder:
     def __init__(self, root):
         self.root = root
-        root.title("Fantasy World Builder – Hexmap-Editor")
+        root.title("SnuX presents – Hexmap-Editor")
         root.geometry("1400x900")
         root.minsize(980, 650)
 
@@ -53,23 +53,116 @@ class FantasyWorldBuilder:
         self.new_map(confirm=False)
 
     def _build_ui(self):
+        style = ttk.Style(self.root)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        style.configure(
+            ".",
+            font=("Segoe UI", 9),
+            foreground="#29372F",
+        )
+        style.configure("TFrame", background="#F2F4F0")
+        style.configure(
+            "TLabel",
+            background="#F2F4F0",
+            foreground="#29372F",
+        )
+        style.configure(
+            "Title.TLabel",
+            font=("Segoe UI", 15, "bold"),
+            foreground="#294332",
+        )
+        style.configure(
+            "Section.TLabel",
+            font=("Segoe UI", 10, "bold"),
+            foreground="#405B48",
+        )
+        style.configure(
+            "Muted.TLabel",
+            font=("Segoe UI", 8),
+            foreground="#6E7C73",
+        )
+        style.configure(
+            "TButton",
+            padding=(8, 5),
+            background="#E2E9E2",
+            borderwidth=0,
+        )
+        style.map(
+            "TButton",
+            background=[
+                ("pressed", "#C9D8CA"),
+                ("active", "#D5E1D6"),
+            ],
+        )
+        style.configure(
+            "Primary.TButton",
+            padding=(8, 6),
+            background="#52795A",
+            foreground="#FFFFFF",
+        )
+        style.map(
+            "Primary.TButton",
+            background=[
+                ("pressed", "#3D6245"),
+                ("active", "#456E4D"),
+            ],
+            foreground=[("disabled", "#E0E7E1")],
+        )
+        style.configure(
+            "Danger.TButton",
+            background="#F0E3DF",
+            foreground="#87483D",
+        )
+        style.configure(
+            "TCheckbutton",
+            background="#F2F4F0",
+            padding=(1, 3),
+        )
+        style.configure(
+            "TRadiobutton",
+            background="#F2F4F0",
+            padding=(2, 3),
+        )
+        style.configure(
+            "TSpinbox",
+            fieldbackground="#FFFFFF",
+            padding=4,
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground="#FFFFFF",
+            padding=4,
+        )
+        style.configure(
+            "TScale",
+            background="#F2F4F0",
+            troughcolor="#DCE4DC",
+        )
+        style.configure("TSeparator", background="#D8DED8")
+        self.root.configure(bg="#F2F4F0")
         self.root.rowconfigure(0, weight=1)
         self.root.columnconfigure(1, weight=1)
 
-        side = ttk.Frame(self.root, padding=10, width=270)
+        side = ttk.Frame(self.root, padding=14, width=286)
         side.grid(row=0, column=0, sticky="ns")
         side.grid_propagate(False)
 
         ttk.Label(
             side,
-            text="Fantasy World Builder",
-            font=("TkDefaultFont", 15, "bold"),
-        ).pack(anchor="w", pady=(0, 10))
+            text="SnuX' Hexmap-Creator",
+            style="Title.TLabel",
+        ).pack(anchor="w", pady=(0, 2))
+        ttk.Label(
+            side,
+            text="Hextravaganter Spaß für Spielleiter",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(0, 12))
 
         ttk.Label(
             side,
             text="Kartengröße",
-            font=("TkDefaultFont", 11, "bold"),
+            style="Section.TLabel",
         ).pack(anchor="w")
         size_box = ttk.Frame(side)
         size_box.pack(fill="x", pady=5)
@@ -101,7 +194,7 @@ class FantasyWorldBuilder:
         ttk.Label(
             side,
             text="Werkzeug",
-            font=("TkDefaultFont", 11, "bold"),
+            style="Section.TLabel",
         ).pack(anchor="w")
         tool_box = ttk.Frame(side)
         tool_box.pack(fill="x", pady=4)
@@ -128,7 +221,7 @@ class FantasyWorldBuilder:
         ttk.Label(
             side,
             text="Darstellung",
-            font=("TkDefaultFont", 11, "bold"),
+            style="Section.TLabel",
         ).pack(anchor="w")
         self.hex_var = tk.IntVar(value=self.hex_size)
         ttk.Label(side, text="Hexgröße").pack(anchor="w")
@@ -185,7 +278,7 @@ class FantasyWorldBuilder:
         ttk.Label(
             side,
             text="Weltgenerator",
-            font=("TkDefaultFont", 11, "bold"),
+            style="Section.TLabel",
         ).pack(anchor="w")
         ttk.Label(side, text="Wald / Wasser / Wüste usw.").pack(anchor="w")
         self.randomness = tk.IntVar(value=55)
@@ -200,13 +293,14 @@ class FantasyWorldBuilder:
             side,
             text="Zufällige Welt erzeugen",
             command=self.generate_world,
+            style="Primary.TButton",
         ).pack(fill="x", pady=4)
 
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(
             side,
             text="Projekt & Export",
-            font=("TkDefaultFont", 11, "bold"),
+            style="Section.TLabel",
         ).pack(anchor="w")
         ttk.Button(
             side,
@@ -232,6 +326,7 @@ class FantasyWorldBuilder:
             side,
             text="Karte leeren",
             command=self.clear_map,
+            style="Danger.TButton",
         ).pack(fill="x", pady=2)
 
         ttk.Label(
@@ -300,9 +395,16 @@ class FantasyWorldBuilder:
         for child in self.options_frame.winfo_children():
             child.destroy()
         if self.tool_type.get() == "biome":
-            for name, color in BIOMES.items():
+            if self.current_tool.get() not in BIOMES:
+                self.current_tool.set(next(iter(BIOMES)))
+            for index, (name, color) in enumerate(BIOMES.items()):
                 line = ttk.Frame(self.options_frame)
-                line.pack(fill="x", pady=1)
+                line.grid(
+                    row=index // 2,
+                    column=index % 2,
+                    sticky="w",
+                    pady=1,
+                )
                 swatch = tk.Canvas(
                     line,
                     width=17,
@@ -324,15 +426,22 @@ class FantasyWorldBuilder:
                     value=name,
                     variable=self.current_tool,
                 ).pack(side="left")
+            for column in range(2):
+                self.options_frame.columnconfigure(column, weight=1)
         else:
-            for name in FEATURES:
-                ttk.Radiobutton(
-                    self.options_frame,
-                    text=name,
-                    value=name,
-                    variable=self.current_tool,
-                    command=self.route_feature_changed,
-                ).pack(anchor="w")
+            if self.current_tool.get() not in FEATURES:
+                self.current_tool.set(FEATURES[0])
+            feature_selector = ttk.Combobox(
+                self.options_frame,
+                textvariable=self.current_tool,
+                values=FEATURES,
+                state="readonly",
+            )
+            feature_selector.pack(fill="x")
+            feature_selector.bind(
+                "<<ComboboxSelected>>",
+                self.route_feature_changed,
+            )
             route_buttons = ttk.Frame(self.options_frame)
             route_buttons.pack(fill="x", pady=(5, 0))
             self.pencil_button = ttk.Button(
@@ -373,7 +482,9 @@ class FantasyWorldBuilder:
             )
         )
 
-    def route_feature_changed(self):
+    def route_feature_changed(self, event=None):
+        if event is not None:
+            self.current_tool.set(event.widget.get())
         if self.route_mode == "pencil":
             self.finish_route_drawing()
         self.selected_route_point = None
