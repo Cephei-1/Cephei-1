@@ -16,7 +16,7 @@ Enthalten:
 - Flüsse und Straßen mit dem Bleistift frei zeichnen und über Wegpunkte bearbeiten
 - Mehrere Wegpunkte per Auswahlrahmen auf freier Fläche gemeinsam verschieben oder mit Entf löschen
 - Die letzten 10 Kartenaktionen mit Strg+Z rückgängig machen
-- Berg, Inseln, Flüsse, Straßen, Burgen, Seen, Häuser, Oasen, Dörfer und Höhlen
+- Berge, Inseln, Flüsse, Straßen, Burgen, Seen, Häuser, Oasen, Dörfer und Höhlen
 - Zufallsgenerator mit einstellbarer Biome-Verteilung
 - Hex-Raster, Koordinaten und Hexgröße ein-/ausblenden bzw. ändern
 - Projekte als JSON speichern und laden

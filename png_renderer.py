@@ -1,7 +1,7 @@
 import math
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from config import (
     BG,
@@ -17,6 +17,7 @@ from geometry import (
     hex_points,
     route_segment,
 )
+from map_icon_utils import clip_map_icon_lower_edges
 from terrain_foreground import TerrainForegroundCache
 
 
@@ -47,8 +48,6 @@ class PngRenderer:
         radius,
         q,
         r,
-        grid_alpha=None,
-        grid_width=1,
     ):
         size = max(1, int(math.ceil(radius * 2)))
         asset_path = (
@@ -82,22 +81,6 @@ class PngRenderer:
         )
         texture.putalpha(mask)
 
-        if grid_alpha is not None:
-            grid_color = tuple(
-                int(GRID[index:index + 2], 16)
-                for index in (1, 3, 5)
-            ) + (0,)
-            grid_layer = Image.new("RGBA", texture.size, grid_color)
-            line_alpha = Image.new("L", texture.size, 0)
-            points = hex_points(size / 2, size / 2, radius)
-            ImageDraw.Draw(line_alpha).line(
-                points + [points[0]],
-                fill=grid_alpha,
-                width=max(1, int(round(grid_width))),
-                joint="curve",
-            )
-            grid_layer.putalpha(ImageChops.multiply(line_alpha, mask))
-            texture = Image.alpha_composite(texture, grid_layer)
         return texture
 
     def draw_feature(self, image, draw, cx, cy, radius, feature):
@@ -123,15 +106,24 @@ class PngRenderer:
                 ),
                 Image.LANCZOS,
             )
+            icon_left = int(round(cx - icon.width / 2))
             icon_top = (
                 int(round(cy + radius - icon.height))
                 if coverage > 1
                 else int(round(cy - icon.height / 2))
             )
+            icon = clip_map_icon_lower_edges(
+                icon,
+                icon_left,
+                icon_top,
+                int(round(cx)),
+                int(round(cy)),
+                radius,
+            )
             image.paste(
                 icon,
                 (
-                    int(round(cx - icon.width / 2)),
+                    icon_left,
                     icon_top,
                 ),
                 icon,
@@ -190,18 +182,11 @@ class PngRenderer:
             px, py = axial_to_pixel(q, r, radius)
             cx, cy = px + margin_x, py + margin_y
             centers[(q, r)] = (cx, cy)
-            grid_alpha = (
-                128
-                if self.app.show_grid and self.app.half_grid_opacity
-                else None
-            )
             terrain = self.terrain_hex_image(
                 data["biome"],
                 radius,
                 q,
                 r,
-                grid_alpha=grid_alpha,
-                grid_width=max(2, scale),
             )
             left = int(round(cx - terrain.width / 2))
             top = int(round(cy - terrain.height / 2))
@@ -213,6 +198,35 @@ class PngRenderer:
             radius,
         ):
             image.paste(plant, (left, top), plant)
+
+        if self.app.show_grid:
+            line_width = max(2, scale)
+            if self.app.half_grid_opacity:
+                grid_color = tuple(
+                    int(GRID[index:index + 2], 16)
+                    for index in (1, 3, 5)
+                ) + (128,)
+                grid_layer = Image.new("RGBA", image.size, (0, 0, 0, 0))
+                grid_draw = ImageDraw.Draw(grid_layer)
+                for cx, cy in centers.values():
+                    points = hex_points(cx, cy, radius)
+                    grid_draw.line(
+                        points + [points[0]],
+                        fill=grid_color,
+                        width=line_width,
+                        joint="curve",
+                    )
+                image = Image.alpha_composite(image.convert("RGBA"), grid_layer)
+                image = image.convert("RGB")
+                draw = ImageDraw.Draw(image)
+            else:
+                for cx, cy in centers.values():
+                    points = hex_points(cx, cy, radius)
+                    draw.line(
+                        points + [points[0]],
+                        fill=GRID,
+                        width=line_width,
+                    )
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = centers[(q, r)]
@@ -281,7 +295,10 @@ class PngRenderer:
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = centers[(q, r)]
-            if data["feature"] not in ("Keins", "Fluss", "Straße"):
+            if (
+                data["feature"] not in ("Keins", "Fluss", "Straße")
+                and data["feature"] not in FEATURE_ICONS
+            ):
                 self.draw_feature(
                     image,
                     draw,
@@ -290,9 +307,6 @@ class PngRenderer:
                     radius,
                     data["feature"],
                 )
-            points = hex_points(cx, cy, radius)
-            if self.app.show_grid and not self.app.half_grid_opacity:
-                draw.line(points + [points[0]], fill=GRID, width=max(2, scale))
             if self.app.show_coords:
                 draw.text(
                     (cx, cy + radius * 0.62),
@@ -300,5 +314,20 @@ class PngRenderer:
                     fill="#1C2428",
                     font=coord_font,
                     anchor="mm",
+                )
+        for q, r in sorted(
+            self.hex_map.cells,
+            key=lambda cell: (centers[cell][1], centers[cell][0]),
+        ):
+            data = self.hex_map.cells[(q, r)]
+            if data["feature"] in FEATURE_ICONS:
+                cx, cy = centers[(q, r)]
+                self.draw_feature(
+                    image,
+                    draw,
+                    cx,
+                    cy,
+                    radius,
+                    data["feature"],
                 )
         return image

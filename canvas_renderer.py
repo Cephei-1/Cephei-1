@@ -3,7 +3,7 @@ import random
 import tkinter as tk
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
 from config import (
     BG,
@@ -18,6 +18,7 @@ from geometry import (
     hex_points,
     route_segment,
 )
+from map_icon_utils import clip_map_icon_lower_edges
 from terrain_foreground import TerrainForegroundCache
 
 
@@ -48,8 +49,6 @@ class CanvasRenderer:
         radius,
         q,
         r,
-        grid_alpha=None,
-        grid_width=1,
     ):
         size = max(1, int(math.ceil(radius * 2)))
         if biome not in self.source_cache:
@@ -89,22 +88,6 @@ class CanvasRenderer:
         )
         texture.putalpha(mask)
 
-        if grid_alpha is not None:
-            grid_color = tuple(
-                int(GRID[index:index + 2], 16)
-                for index in (1, 3, 5)
-            ) + (0,)
-            grid_layer = Image.new("RGBA", texture.size, grid_color)
-            line_alpha = Image.new("L", texture.size, 0)
-            points = hex_points(size / 2, size / 2, radius)
-            ImageDraw.Draw(line_alpha).line(
-                points + [points[0]],
-                fill=grid_alpha,
-                width=max(1, int(round(grid_width))),
-                joint="curve",
-            )
-            grid_layer.putalpha(ImageChops.multiply(line_alpha, mask))
-            texture = Image.alpha_composite(texture, grid_layer)
         return texture
 
     def draw_terrain_hex(
@@ -115,8 +98,6 @@ class CanvasRenderer:
         biome,
         q,
         r,
-        grid_alpha=None,
-        grid_width=1,
     ):
         cache_key = (
             biome,
@@ -124,8 +105,6 @@ class CanvasRenderer:
             radius,
             q,
             r,
-            grid_alpha,
-            grid_width,
         )
         photo = self.photo_cache.get(cache_key)
         if photo is None:
@@ -134,8 +113,27 @@ class CanvasRenderer:
                 radius,
                 q,
                 r,
-                grid_alpha=grid_alpha,
-                grid_width=grid_width,
+            )
+            photo = ImageTk.PhotoImage(image, master=self.canvas)
+            self.photo_cache[cache_key] = photo
+        self.canvas.create_image(cx, cy, image=photo)
+
+    def draw_grid_hex(self, cx, cy, radius, line_width, alpha=None):
+        size = max(1, int(math.ceil(radius * 2)))
+        cache_key = ("grid", size, radius, line_width, alpha)
+        photo = self.photo_cache.get(cache_key)
+        if photo is None:
+            image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            points = hex_points(size / 2, size / 2, radius)
+            color = tuple(
+                int(GRID[index:index + 2], 16)
+                for index in (1, 3, 5)
+            ) + (255 if alpha is None else alpha,)
+            ImageDraw.Draw(image).line(
+                points + [points[0]],
+                fill=color,
+                width=max(1, int(round(line_width))),
+                joint="curve",
             )
             photo = ImageTk.PhotoImage(image, master=self.canvas)
             self.photo_cache[cache_key] = photo
@@ -155,26 +153,45 @@ class CanvasRenderer:
                     icon_source = source.convert("RGBA")
                 self.feature_icon_sources[feature] = icon_source
 
-            cache_key = (feature, radius)
+            icon = icon_source.copy()
+            coverage = FEATURE_ICON_COVERAGE[feature]
+            icon.thumbnail(
+                (
+                    max(1, int(math.ceil(radius * math.sqrt(3) * coverage))),
+                    max(1, int(math.ceil(radius * 2 * coverage))),
+                ),
+                Image.LANCZOS,
+            )
+            icon_left = int(round(cx - icon.width / 2))
+            icon_top = int(round(
+                cy + radius - icon.height
+                if coverage > 1
+                else cy - icon.height / 2
+            ))
+            rounded_cx, rounded_cy = int(round(cx)), int(round(cy))
+            cache_key = (
+                feature,
+                radius,
+                rounded_cx - icon_left,
+                rounded_cy - icon_top,
+            )
             photo = self.feature_icon_photo_cache.get(cache_key)
             if photo is None:
-                icon = icon_source.copy()
-                coverage = FEATURE_ICON_COVERAGE[feature]
-                icon.thumbnail(
-                    (
-                        max(1, int(math.ceil(radius * math.sqrt(3) * coverage))),
-                        max(1, int(math.ceil(radius * 2 * coverage))),
-                    ),
-                    Image.LANCZOS,
+                icon = clip_map_icon_lower_edges(
+                    icon,
+                    icon_left,
+                    icon_top,
+                    rounded_cx,
+                    rounded_cy,
+                    radius,
                 )
                 photo = ImageTk.PhotoImage(icon, master=self.canvas)
                 self.feature_icon_photo_cache[cache_key] = photo
-            icon_center_y = (
-                cy + radius - photo.height() / 2
-                if FEATURE_ICON_COVERAGE[feature] > 1
-                else cy
+            self.canvas.create_image(
+                icon_left + icon.width / 2,
+                icon_top + icon.height / 2,
+                image=photo,
             )
-            self.canvas.create_image(cx, icon_center_y, image=photo)
         elif feature == "Poi":
             s = radius * 0.1
             self.canvas.create_oval(
@@ -218,11 +235,6 @@ class CanvasRenderer:
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
             centers[(q, r)] = (cx, cy)
-            grid_alpha = (
-                128
-                if self.app.show_grid and self.app.half_grid_opacity
-                else None
-            )
             self.draw_terrain_hex(
                 cx,
                 cy,
@@ -230,8 +242,6 @@ class CanvasRenderer:
                 data["biome"],
                 q,
                 r,
-                grid_alpha=grid_alpha,
-                grid_width=line_width,
             )
             max_x = max(max_x, cx + radius + 10)
             max_y = max(max_y, cy + radius + 10)
@@ -255,6 +265,11 @@ class CanvasRenderer:
                 image=photo,
             )
         self.foreground_photo_cache = current_photo_cache
+
+        if self.app.show_grid:
+            alpha = 128 if self.app.half_grid_opacity else None
+            for cx, cy in centers.values():
+                self.draw_grid_hex(cx, cy, radius, line_width, alpha)
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
@@ -291,16 +306,11 @@ class CanvasRenderer:
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
             feature = data["feature"]
-            if feature not in ("Keins", "Fluss", "Straße"):
+            if (
+                feature not in ("Keins", "Fluss", "Straße")
+                and feature not in FEATURE_ICONS
+            ):
                 self.draw_feature(cx, cy, radius, feature)
-            points = hex_points(cx, cy, radius)
-            if self.app.show_grid and not self.app.half_grid_opacity:
-                self.canvas.create_polygon(
-                    points,
-                    fill="",
-                    outline=GRID,
-                    width=line_width,
-                )
             if self.app.show_coords and radius >= 12:
                 self.canvas.create_text(
                     cx,
@@ -309,6 +319,15 @@ class CanvasRenderer:
                     fill="#1C2428",
                     font=("TkDefaultFont", max(6, int(7 * self.app.zoom))),
                 )
+
+        for q, r in sorted(
+            self.hex_map.cells,
+            key=lambda cell: (centers[cell][1], centers[cell][0]),
+        ):
+            data = self.hex_map.cells[(q, r)]
+            if data["feature"] in FEATURE_ICONS:
+                cx, cy = centers[(q, r)]
+                self.draw_feature(cx, cy, radius, data["feature"])
 
         if (
             self.app.tool_type.get() == "feature"
