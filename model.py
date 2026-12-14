@@ -2,10 +2,12 @@ class HexMap:
     def __init__(self, cols=18, rows=12):
         self.cols = cols
         self.rows = rows
+        self.paths = {"Fluss": [], "Straße": []}
         self.cells = {}
         self.clear()
 
     def clear(self):
+        self.paths = {"Fluss": [], "Straße": []}
         self.cells = {
             (q, r): {
                 "biome": "Wasser",

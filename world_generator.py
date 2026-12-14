@@ -1,3 +1,4 @@
+import math
 import random
 
 from config import BIOMES
@@ -8,6 +9,7 @@ class WorldGenerator:
         self.rng = random.Random()
 
     def generate(self, hex_map, mix_percent):
+        hex_map.paths = {"Fluss": [], "Straße": []}
         mix = mix_percent / 100
         biome_names = list(BIOMES)
         seeds = [
@@ -41,15 +43,17 @@ class WorldGenerator:
 
         for _ in range(max(1, hex_map.cols // 12)):
             q = self.rng.randrange(hex_map.cols)
-            r = 0
-            while r < hex_map.rows:
+            path = []
+            for r in range(hex_map.rows):
                 cell = hex_map.cells.get((q, r))
                 if cell and cell["biome"] != "Wasser":
-                    routes = cell.setdefault(
-                        "routes", {"Fluss": [], "Straße": []}
-                    )
-                    routes["Fluss"].append(self.rng.randrange(6))
                     cell["feature"] = "Keins"
+                path.append(
+                    (
+                        math.sqrt(3) * (q + 0.5 * (r % 2)),
+                        1.5 * r,
+                    )
+                )
                 q = max(
                     0,
                     min(
@@ -57,4 +61,4 @@ class WorldGenerator:
                         q + self.rng.choice([-1, 0, 0, 1]),
                     ),
                 )
-                r += 1
+            hex_map.paths["Fluss"].append(path)

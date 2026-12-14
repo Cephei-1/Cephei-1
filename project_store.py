@@ -1,6 +1,9 @@
 import json
+import math
 
 from config import BIOMES, FEATURES, SAVE_VERSION
+
+ROUTE_FEATURES = ("Fluss", "Straße")
 
 
 class ProjectStore:
@@ -11,6 +14,7 @@ class ProjectStore:
             "cols": hex_map.cols,
             "rows": hex_map.rows,
             "hex_size": hex_size,
+            "paths": hex_map.paths,
             "cells": {
                 f"{q},{r}": data
                 for (q, r), data in hex_map.cells.items()
@@ -47,8 +51,45 @@ class ProjectStore:
                     },
                 }
 
+        paths = {feature: [] for feature in ROUTE_FEATURES}
+        saved_paths = payload.get("paths", {})
+        if not isinstance(saved_paths, dict):
+            raise ValueError("Ungültige Linien-Daten.")
+        for feature, strokes in saved_paths.items():
+            if feature not in ROUTE_FEATURES or not isinstance(strokes, list):
+                raise ValueError("Ungültige Linien-Daten.")
+            for stroke in strokes:
+                if not isinstance(stroke, list) or len(stroke) < 2:
+                    raise ValueError("Ungültige Linien-Daten.")
+                points = []
+                for point in stroke:
+                    if (
+                        not isinstance(point, (list, tuple))
+                        or len(point) != 2
+                        or any(
+                            isinstance(value, bool)
+                            or not isinstance(value, (int, float))
+                            for value in point
+                        )
+                    ):
+                        raise ValueError("Ungültige Linien-Daten.")
+                    try:
+                        normalized_point = (
+                            float(point[0]),
+                            float(point[1]),
+                        )
+                    except OverflowError as exc:
+                        raise ValueError(
+                            "Ungültige Linien-Daten."
+                        ) from exc
+                    if not all(math.isfinite(value) for value in normalized_point):
+                        raise ValueError("Ungültige Linien-Daten.")
+                    points.append(normalized_point)
+                paths[feature].append(points)
+
         hex_map.cols = cols
         hex_map.rows = rows
         hex_map.cells = new_cells
+        hex_map.paths = paths
         hex_size = max(16, min(48, int(payload.get("hex_size", 27))))
         return hex_size

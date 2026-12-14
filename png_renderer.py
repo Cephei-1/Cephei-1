@@ -241,6 +241,38 @@ class PngRenderer:
                         joint="curve",
                     )
 
+        for feature in ("Fluss", "Straße"):
+            for stroke in self.hex_map.paths.get(feature, []):
+                points = [
+                    (
+                        margin_x + point[0] * radius,
+                        margin_y + point[1] * radius,
+                    )
+                    for point in stroke
+                ]
+                if len(points) < 2:
+                    continue
+                if feature == "Fluss":
+                    outer, inner = "#147BAF", "#8EDAF4"
+                    outer_width = max(4, int(radius * 0.19))
+                    inner_width = max(2, int(radius * 0.075))
+                else:
+                    outer, inner = "#6F5335", "#D6BD8D"
+                    outer_width = max(5, int(radius * 0.22))
+                    inner_width = max(2, int(radius * 0.11))
+                draw.line(
+                    points,
+                    fill=outer,
+                    width=outer_width,
+                    joint="curve",
+                )
+                draw.line(
+                    points,
+                    fill=inner,
+                    width=inner_width,
+                    joint="curve",
+                )
+
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = centers[(q, r)]
             if data["feature"] not in ("Keins", "Fluss", "Straße"):

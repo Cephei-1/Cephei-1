@@ -6,7 +6,7 @@ from tkinter import ttk, filedialog, messagebox
 
 from canvas_renderer import CanvasRenderer
 from config import BG, BIOMES, FEATURES, GRID
-from geometry import axial_to_pixel, edge_midpoint, hex_points
+from geometry import axial_to_pixel
 from model import HexMap
 from png_renderer import PngRenderer
 from project_store import ProjectStore
@@ -33,6 +33,12 @@ class FantasyWorldBuilder:
         self.current_tool = tk.StringVar(value="Wald")
         self.tool_type = tk.StringVar(value="biome")
         self.drag_last = None
+        self.route_mode = "edit"
+        self.current_route_stroke = None
+        self.current_route_feature = None
+        self.selected_route_point = None
+        self.pencil_button = None
+        self.finish_route_button = None
         self.project_path = None
         self.world_generator = WorldGenerator()
         self.project_store = ProjectStore()
@@ -231,6 +237,8 @@ class FantasyWorldBuilder:
         ttk.Label(
             side,
             text="Malen: linke Maustaste\n"
+                 "Fluss/Straße: Bleistift, Zeichnen beenden, Punkte ziehen "
+                 "oder auf der Linie klicken\n"
                  "Verschieben: mittlere Maustaste oder Leertaste + Ziehen\n"
                  "Mausrad: Zoom",
             justify="left",
@@ -266,7 +274,8 @@ class FantasyWorldBuilder:
         )
 
         self.canvas.bind("<Button-1>", self.paint_event)
-        self.canvas.bind("<B1-Motion>", self.paint_event)
+        self.canvas.bind("<B1-Motion>", self.drag_event)
+        self.canvas.bind("<ButtonRelease-1>", self.pointer_release)
         self.canvas.bind("<Button-2>", self.pan_begin)
         self.canvas.bind("<B2-Motion>", self.pan_move)
         self.canvas.bind("<MouseWheel>", self.mouse_zoom)
@@ -281,6 +290,13 @@ class FantasyWorldBuilder:
         self.canvas.focus_set()
 
     def update_tool_options(self):
+        if (
+            self.tool_type.get() != "feature"
+            and self.route_mode == "pencil"
+        ):
+            self.finish_route_drawing()
+        self.pencil_button = None
+        self.finish_route_button = None
         for child in self.options_frame.winfo_children():
             child.destroy()
         if self.tool_type.get() == "biome":
@@ -315,7 +331,79 @@ class FantasyWorldBuilder:
                     text=name,
                     value=name,
                     variable=self.current_tool,
+                    command=self.route_feature_changed,
                 ).pack(anchor="w")
+            route_buttons = ttk.Frame(self.options_frame)
+            route_buttons.pack(fill="x", pady=(5, 0))
+            self.pencil_button = ttk.Button(
+                route_buttons,
+                text="Bleistift",
+                command=self.start_route_drawing,
+            )
+            self.pencil_button.pack(side="left", fill="x", expand=True)
+            self.finish_route_button = ttk.Button(
+                route_buttons,
+                text="Zeichnen beenden",
+                command=self.finish_route_drawing,
+            )
+            self.finish_route_button.pack(
+                side="left",
+                fill="x",
+                expand=True,
+                padx=(4, 0),
+            )
+            self.update_route_controls()
+
+    def update_route_controls(self):
+        if self.pencil_button is None or self.finish_route_button is None:
+            return
+        route_selected = self.current_tool.get() in ("Fluss", "Straße")
+        self.pencil_button.configure(
+            state=(
+                "normal"
+                if route_selected and self.route_mode == "edit"
+                else "disabled"
+            )
+        )
+        self.finish_route_button.configure(
+            state=(
+                "normal"
+                if route_selected and self.route_mode == "pencil"
+                else "disabled"
+            )
+        )
+
+    def route_feature_changed(self):
+        if self.route_mode == "pencil":
+            self.finish_route_drawing()
+        self.selected_route_point = None
+        self.update_route_controls()
+        self.draw_map()
+
+    def start_route_drawing(self):
+        if self.current_tool.get() not in ("Fluss", "Straße"):
+            return
+        self.route_mode = "pencil"
+        self.current_route_stroke = None
+        self.selected_route_point = None
+        self.update_route_controls()
+        self.draw_map()
+
+    def finish_route_drawing(self):
+        if self.current_route_stroke is not None:
+            if len(self.current_route_stroke) < 2:
+                paths = self.hex_map.paths.get(
+                    self.current_route_feature,
+                    [],
+                )
+                if self.current_route_stroke in paths:
+                    paths.remove(self.current_route_stroke)
+            self.current_route_stroke = None
+        self.current_route_feature = None
+        self.route_mode = "edit"
+        self.selected_route_point = None
+        self.update_route_controls()
+        self.draw_map()
 
     def new_map(self, confirm=True):
         try:
@@ -335,6 +423,11 @@ class FantasyWorldBuilder:
         ):
             return
         self.hex_map.resize(cols, rows)
+        self.route_mode = "edit"
+        self.current_route_stroke = None
+        self.current_route_feature = None
+        self.selected_route_point = None
+        self.update_route_controls()
         self.cols = cols
         self.rows = rows
         self.project_path = None
@@ -352,6 +445,12 @@ class FantasyWorldBuilder:
                 feature="Keins",
                 routes={"Fluss": [], "Straße": []},
             )
+        self.hex_map.paths = {"Fluss": [], "Straße": []}
+        self.route_mode = "edit"
+        self.current_route_stroke = None
+        self.current_route_feature = None
+        self.selected_route_point = None
+        self.update_route_controls()
         self.draw_map()
 
     def change_hex_size(self, value):
@@ -409,6 +508,52 @@ class FantasyWorldBuilder:
     def paint_event(self, event):
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
+        if (
+            self.tool_type.get() == "feature"
+            and self.current_tool.get() in ("Fluss", "Straße")
+        ):
+            if self.route_mode == "pencil":
+                point = self.route_point_from_canvas(x, y)
+                self.current_route_stroke = [point]
+                self.current_route_feature = self.current_tool.get()
+            else:
+                self.select_route_point(x, y)
+            self.draw_map()
+            return
+        self.drag_last = None
+        self.paint_cell(x, y)
+
+    def drag_event(self, event):
+        x = self.canvas.canvasx(event.x)
+        y = self.canvas.canvasy(event.y)
+        if (
+            self.tool_type.get() == "feature"
+            and self.current_tool.get() in ("Fluss", "Straße")
+        ):
+            if self.route_mode == "pencil":
+                self.extend_route_stroke(x, y)
+            else:
+                self.move_route_point(x, y)
+            return
+        self.paint_cell(x, y)
+
+    def pointer_release(self, _event):
+        if (
+            self.route_mode == "pencil"
+            and self.current_route_stroke is not None
+            and len(self.current_route_stroke) < 2
+        ):
+            paths = self.hex_map.paths.get(
+                self.current_route_feature,
+                [],
+            )
+            if self.current_route_stroke in paths:
+                paths.remove(self.current_route_stroke)
+        self.current_route_stroke = None
+        self.current_route_feature = None
+        self.selected_route_point = None
+
+    def paint_cell(self, x, y):
         cell = self.find_cell(x, y)
         if cell is None or cell == self.drag_last:
             return
@@ -417,30 +562,106 @@ class FantasyWorldBuilder:
         if self.tool_type.get() == "biome":
             data["biome"] = self.current_tool.get()
         else:
-            feature = self.current_tool.get()
-            if feature in ("Fluss", "Straße"):
-                cx, cy = self.cell_center(*cell)
-                radius = self.hex_size * self.zoom
-                edge = min(
-                    range(6),
-                    key=lambda index: math.hypot(
-                        x - edge_midpoint(cx, cy, radius, index)[0],
-                        y - edge_midpoint(cx, cy, radius, index)[1],
-                    ),
+            data["feature"] = self.current_tool.get()
+        self.draw_map()
+
+    def route_point_from_canvas(self, x, y):
+        radius = self.hex_size * self.zoom
+        margin = radius + 24
+        return (
+            (x - margin - self.offset_x) / radius,
+            (y - margin - self.offset_y) / radius,
+        )
+
+    def route_point_to_canvas(self, point):
+        radius = self.hex_size * self.zoom
+        margin = radius + 24
+        return (
+            margin + self.offset_x + point[0] * radius,
+            margin + self.offset_y + point[1] * radius,
+        )
+
+    def extend_route_stroke(self, x, y):
+        if self.current_route_stroke is None:
+            return
+        last_x, last_y = self.route_point_to_canvas(
+            self.current_route_stroke[-1]
+        )
+        if math.hypot(x - last_x, y - last_y) < max(2, 4 * self.zoom):
+            return
+        if len(self.current_route_stroke) == 1:
+            self.hex_map.paths.setdefault(
+                self.current_route_feature,
+                [],
+            ).append(self.current_route_stroke)
+        self.current_route_stroke.append(self.route_point_from_canvas(x, y))
+        self.draw_map()
+
+    def select_route_point(self, x, y):
+        feature = self.current_tool.get()
+        paths = self.hex_map.paths.get(feature, [])
+        hit_radius = max(9, 10 * self.zoom)
+        for stroke_index, stroke in enumerate(paths):
+            for point_index, point in enumerate(stroke):
+                px, py = self.route_point_to_canvas(point)
+                if math.hypot(x - px, y - py) <= hit_radius:
+                    self.selected_route_point = (
+                        stroke_index,
+                        point_index,
+                    )
+                    return
+
+        radius = self.hex_size * self.zoom
+        insert_distance = max(8, radius * 0.14)
+        nearest = None
+        for stroke_index, stroke in enumerate(paths):
+            for point_index in range(len(stroke) - 1):
+                start = self.route_point_to_canvas(stroke[point_index])
+                end = self.route_point_to_canvas(stroke[point_index + 1])
+                dx, dy = end[0] - start[0], end[1] - start[1]
+                length_squared = dx * dx + dy * dy
+                fraction = (
+                    0
+                    if length_squared == 0
+                    else max(
+                        0,
+                        min(
+                            1,
+                            ((x - start[0]) * dx + (y - start[1]) * dy)
+                            / length_squared,
+                        ),
+                    )
                 )
-                routes = data.setdefault(
-                    "routes",
-                    {"Fluss": [], "Straße": []},
-                )
-                routes.setdefault("Fluss", [])
-                routes.setdefault("Straße", [])
-                if edge in routes[feature]:
-                    routes[feature].remove(edge)
-                else:
-                    routes[feature].append(edge)
-                data["feature"] = "Keins"
-            else:
-                data["feature"] = feature
+                px, py = start[0] + fraction * dx, start[1] + fraction * dy
+                distance = math.hypot(x - px, y - py)
+                if distance <= insert_distance and (
+                    nearest is None or distance < nearest[0]
+                ):
+                    nearest = (
+                        distance,
+                        stroke_index,
+                        point_index,
+                        fraction,
+                    )
+        if nearest is None:
+            self.selected_route_point = None
+            return
+        _, stroke_index, point_index, fraction = nearest
+        stroke = paths[stroke_index]
+        start, end = stroke[point_index], stroke[point_index + 1]
+        point = (
+            start[0] + fraction * (end[0] - start[0]),
+            start[1] + fraction * (end[1] - start[1]),
+        )
+        stroke.insert(point_index + 1, point)
+        self.selected_route_point = (stroke_index, point_index + 1)
+
+    def move_route_point(self, x, y):
+        if self.selected_route_point is None:
+            return
+        stroke_index, point_index = self.selected_route_point
+        stroke = self.hex_map.paths[self.current_tool.get()][stroke_index]
+        stroke[point_index] = self.route_point_from_canvas(x, y)
         self.draw_map()
 
     def find_cell(self, x, y):
@@ -481,6 +702,11 @@ class FantasyWorldBuilder:
             self.hex_map,
             self.randomness.get(),
         )
+        self.route_mode = "edit"
+        self.current_route_stroke = None
+        self.current_route_feature = None
+        self.selected_route_point = None
+        self.update_route_controls()
         self.draw_map()
 
     def save_project(self):
@@ -510,6 +736,11 @@ class FantasyWorldBuilder:
             return
         try:
             hex_size = self.project_store.load(path, self.hex_map)
+            self.route_mode = "edit"
+            self.current_route_stroke = None
+            self.current_route_feature = None
+            self.selected_route_point = None
+            self.update_route_controls()
             self.cols = self.hex_map.cols
             self.rows = self.hex_map.rows
             self.hex_size = hex_size

@@ -283,6 +283,18 @@ class CanvasRenderer:
                     )
                     self.draw_route_stroke(points, feature, radius)
 
+        for feature in ("Fluss", "Straße"):
+            for stroke in self.hex_map.paths.get(feature, []):
+                points = [
+                    (
+                        radius + 24 + self.app.offset_x + point[0] * radius,
+                        radius + 24 + self.app.offset_y + point[1] * radius,
+                    )
+                    for point in stroke
+                ]
+                if len(points) > 1:
+                    self.draw_route_stroke(points, feature, radius)
+
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
             feature = data["feature"]
@@ -304,6 +316,33 @@ class CanvasRenderer:
                     fill="#1C2428",
                     font=("TkDefaultFont", max(6, int(7 * self.app.zoom))),
                 )
+
+        if (
+            self.app.tool_type.get() == "feature"
+            and self.app.current_tool.get() in ("Fluss", "Straße")
+            and self.app.route_mode == "edit"
+        ):
+            for stroke in self.hex_map.paths.get(
+                self.app.current_tool.get(),
+                [],
+            ):
+                for x, y in stroke:
+                    px = (
+                        radius + 24 + self.app.offset_x + x * radius
+                    )
+                    py = (
+                        radius + 24 + self.app.offset_y + y * radius
+                    )
+                    handle_radius = max(4, min(7, radius * 0.12))
+                    self.canvas.create_oval(
+                        px - handle_radius,
+                        py - handle_radius,
+                        px + handle_radius,
+                        py + handle_radius,
+                        fill="#FFF8D6",
+                        outline="#333333",
+                        width=max(1, self.app.zoom),
+                    )
 
         self.canvas.configure(
             scrollregion=(0, 0, max_x + 20, max_y + 20)
