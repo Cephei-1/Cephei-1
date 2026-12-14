@@ -36,13 +36,14 @@ TERRAIN_FOREGROUNDS = {
         "treeline02-canopy.webp",
     ),
 }
-FEATURES = ["Keins", "Berge", "Fluss", "Straße", "Burg", "Dorf"]
+FEATURES = ["Keins", "Berge", "Fluss", "Straße", "Burg", "Dorf", "Poi"]
 FEATURE_COLORS = {
     "Berge": "#77736B",
     "Fluss": "#55BCEB",
     "Straße": "#B99A69",
     "Burg": "#E4E0D5",
     "Dorf": "#A84F35",
+    "Poi": "#978783",
 }
 BG = "#E8E5DC"
 GRID = "#5B5C5C"

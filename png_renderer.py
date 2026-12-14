@@ -153,6 +153,12 @@ class PngRenderer:
                     fill="#E0C89A",
                     outline="#4B2D22",
                 )
+        elif feature == "Poi":
+            draw.ellipse(
+                (cx - radius * 0.1, cy - radius * 0.1, cx + radius * 0.1, cy + radius * 0.1),
+                fill="#978783",
+                outline="#4B2D22",
+            )
 
     def render(self, scale=3, align_foundry_grid=False):
         radius = int(self.app.hex_size * scale)

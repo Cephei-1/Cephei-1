@@ -38,7 +38,7 @@ class WorldGenerator:
                 }
                 if biome != "Wasser" and self.rng.random() < 0.07:
                     hex_map.cells[(q, r)]["feature"] = self.rng.choice(
-                        ["Berge", "Dorf"]
+                        ["Berge", "Dorf", "Burg", "Poi"]
                     )
 
         for _ in range(max(1, hex_map.cols // 12)):

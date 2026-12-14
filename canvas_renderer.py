@@ -189,6 +189,13 @@ class CanvasRenderer:
                     fill="#E0C89A",
                     outline="#4B2D22",
                 )
+        elif feature == "Poi":
+            s = radius * 0.1
+            self.canvas.create_oval(
+                cx - s, cy - s, cx + s, cy + s,
+                fill="#978783",
+                outline="#4B2D22",
+            )
 
     def draw_route_stroke(self, points, feature, radius):
         flat = [value for point in points for value in point]
