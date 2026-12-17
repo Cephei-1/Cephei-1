@@ -8,18 +8,20 @@ BIOMES = {
     "Wüste": "#D8B66A",
     "Dschungel": "#276B45",
     "Stadt": "#858585",
-    "Sumpf": "#064B06",
+    "Sumpf": "#4D3202",
     "Wiese": "#A4CE56",
+    "Strand": "#F2E3C6",
 }
 TERRAIN_BACKGROUNDS = {
     "Wald": "grassBright2.png",
-    "Wasser": "wasser1.png",
+    "Wasser": "water2.png",
     "Eis": "snow1.png",
-    "Wüste": "desert2.png",
+    "Wüste": "desertsand1.png",
     "Dschungel": "grass1.png",
     "Stadt": "city1.png",
     "Sumpf": "swamp2.png",
-    "Wiese": "grassBright3.png",
+    "Wiese": "grass2.png",
+    "Strand": "sand1.png",
 }
 TERRAIN_FOREGROUNDS = {
     "Dschungel": (
