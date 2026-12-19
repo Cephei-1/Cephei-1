@@ -14,7 +14,7 @@ BIOMES = {
 }
 TERRAIN_BACKGROUNDS = {
     "Wald": "grassBright2.png",
-    "Wasser": "water2.png",
+    "Wasser": "water3.png",
     "Eis": "snow1.png",
     "Wüste": "desert1.png",
     "Dschungel": "grass1.png",
