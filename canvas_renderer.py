@@ -19,6 +19,7 @@ from geometry import (
     route_segment,
 )
 from map_icon_utils import clip_map_icon_lower_edges
+from route_rendering import make_route_image, smooth_route_points
 from terrain_foreground import TerrainForegroundCache
 
 
@@ -35,6 +36,7 @@ class CanvasRenderer:
         self.render_radius = None
         self.foreground_cache = TerrainForegroundCache()
         self.foreground_photo_cache = {}
+        self.route_photo_cache = []
 
     def clear_photo_caches(self, radius):
         if radius != self.render_radius:
@@ -201,31 +203,22 @@ class CanvasRenderer:
             )
 
     def draw_route_stroke(self, points, feature, radius):
-        flat = [value for point in points for value in point]
-        if feature == "Fluss":
-            outer, inner = "#147BAF", "#8EDAF4"
-            outer_width = max(4, int(radius * 0.19))
-            inner_width = max(2, int(radius * 0.075))
-        else:
-            outer, inner = "#6F5335", "#D6BD8D"
-            outer_width = max(5, int(radius * 0.22))
-            inner_width = max(2, int(radius * 0.11))
-        for color, width in (
-            (outer, outer_width),
-            (inner, inner_width),
-        ):
-            self.canvas.create_line(
-                *flat,
-                fill=color,
-                width=width,
-                smooth=True,
-                splinesteps=20,
-                capstyle=tk.ROUND,
-                joinstyle=tk.ROUND,
-            )
+        route = make_route_image(points, feature, radius)
+        if route is None:
+            return
+        image, left, top = route
+        photo = ImageTk.PhotoImage(image, master=self.canvas)
+        self.route_photo_cache.append(photo)
+        self.canvas.create_image(
+            left,
+            top,
+            anchor=tk.NW,
+            image=photo,
+        )
 
     def draw_map(self):
         self.canvas.delete("all")
+        self.route_photo_cache.clear()
         radius = self.app.hex_size * self.app.zoom
         self.clear_photo_caches(radius)
         line_width = max(1, self.app.zoom)
@@ -245,31 +238,6 @@ class CanvasRenderer:
             )
             max_x = max(max_x, cx + radius + 10)
             max_y = max(max_y, cy + radius + 10)
-
-        current_photo_cache = {}
-        for plant, left, top in self.foreground_cache.get_placements(
-            self.hex_map.cells,
-            centers,
-            radius,
-        ):
-            photo_entry = self.foreground_photo_cache.get(id(plant))
-            if photo_entry is None or photo_entry[0] is not plant:
-                photo = ImageTk.PhotoImage(plant, master=self.canvas)
-            else:
-                photo = photo_entry[1]
-            current_photo_cache[id(plant)] = (plant, photo)
-            self.canvas.create_image(
-                left,
-                top,
-                anchor=tk.NW,
-                image=photo,
-            )
-        self.foreground_photo_cache = current_photo_cache
-
-        if self.app.show_grid:
-            alpha = 128 if self.app.half_grid_opacity else None
-            for cx, cy in centers.values():
-                self.draw_grid_hex(cx, cy, radius, line_width, alpha)
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
@@ -298,10 +266,35 @@ class CanvasRenderer:
                         radius + 24 + self.app.offset_x + point[0] * radius,
                         radius + 24 + self.app.offset_y + point[1] * radius,
                     )
-                    for point in stroke
+                    for point in smooth_route_points(stroke, feature)
                 ]
                 if len(points) > 1:
                     self.draw_route_stroke(points, feature, radius)
+
+        current_photo_cache = {}
+        for plant, left, top in self.foreground_cache.get_placements(
+            self.hex_map.cells,
+            centers,
+            radius,
+        ):
+            photo_entry = self.foreground_photo_cache.get(id(plant))
+            if photo_entry is None or photo_entry[0] is not plant:
+                photo = ImageTk.PhotoImage(plant, master=self.canvas)
+            else:
+                photo = photo_entry[1]
+            current_photo_cache[id(plant)] = (plant, photo)
+            self.canvas.create_image(
+                left,
+                top,
+                anchor=tk.NW,
+                image=photo,
+            )
+        self.foreground_photo_cache = current_photo_cache
+
+        if self.app.show_grid:
+            alpha = 128 if self.app.half_grid_opacity else None
+            for cx, cy in centers.values():
+                self.draw_grid_hex(cx, cy, radius, line_width, alpha)
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)

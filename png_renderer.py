@@ -18,6 +18,7 @@ from geometry import (
     route_segment,
 )
 from map_icon_utils import clip_map_icon_lower_edges
+from route_rendering import make_route_image, smooth_route_points
 from terrain_foreground import TerrainForegroundCache
 
 
@@ -192,6 +193,37 @@ class PngRenderer:
             top = int(round(cy - terrain.height / 2))
             image.paste(terrain, (left, top), terrain)
 
+        for (q, r), data in self.hex_map.cells.items():
+            cx, cy = centers[(q, r)]
+            for feature in ("Fluss", "Straße"):
+                for edge in self.hex_map.get_route_edges(data, feature):
+                    ex, ey = edge_midpoint(cx, cy, radius, edge)
+                    points = route_segment(
+                        cx,
+                        cy,
+                        ex,
+                        ey,
+                        edge_seed(q, r, q + edge + 1, r - edge, feature),
+                    )
+                    route = make_route_image(points, feature, radius)
+                    if route is not None:
+                        route_image, left, top = route
+                        image.paste(route_image, (left, top), route_image)
+
+        for feature in ("Fluss", "Straße"):
+            for stroke in self.hex_map.paths.get(feature, []):
+                points = [
+                    (
+                        margin_x + point[0] * radius,
+                        margin_y + point[1] * radius,
+                    )
+                    for point in smooth_route_points(stroke, feature)
+                ]
+                route = make_route_image(points, feature, radius)
+                if route is not None:
+                    route_image, left, top = route
+                    image.paste(route_image, (left, top), route_image)
+
         for plant, left, top in self.foreground_cache.get_placements(
             self.hex_map.cells,
             centers,
@@ -227,71 +259,6 @@ class PngRenderer:
                         fill=GRID,
                         width=line_width,
                     )
-
-        for (q, r), data in self.hex_map.cells.items():
-            cx, cy = centers[(q, r)]
-            for feature in ("Fluss", "Straße"):
-                for edge in self.hex_map.get_route_edges(data, feature):
-                    ex, ey = edge_midpoint(cx, cy, radius, edge)
-                    points = route_segment(
-                        cx,
-                        cy,
-                        ex,
-                        ey,
-                        edge_seed(q, r, q + edge + 1, r - edge, feature),
-                    )
-                    if feature == "Fluss":
-                        outer, inner = "#147BAF", "#8EDAF4"
-                        outer_width = max(4, int(radius * 0.19))
-                        inner_width = max(2, int(radius * 0.075))
-                    else:
-                        outer, inner = "#6F5335", "#D6BD8D"
-                        outer_width = max(5, int(radius * 0.22))
-                        inner_width = max(2, int(radius * 0.11))
-                    draw.line(
-                        points,
-                        fill=outer,
-                        width=outer_width,
-                        joint="curve",
-                    )
-                    draw.line(
-                        points,
-                        fill=inner,
-                        width=inner_width,
-                        joint="curve",
-                    )
-
-        for feature in ("Fluss", "Straße"):
-            for stroke in self.hex_map.paths.get(feature, []):
-                points = [
-                    (
-                        margin_x + point[0] * radius,
-                        margin_y + point[1] * radius,
-                    )
-                    for point in stroke
-                ]
-                if len(points) < 2:
-                    continue
-                if feature == "Fluss":
-                    outer, inner = "#147BAF", "#8EDAF4"
-                    outer_width = max(4, int(radius * 0.19))
-                    inner_width = max(2, int(radius * 0.075))
-                else:
-                    outer, inner = "#6F5335", "#D6BD8D"
-                    outer_width = max(5, int(radius * 0.22))
-                    inner_width = max(2, int(radius * 0.11))
-                draw.line(
-                    points,
-                    fill=outer,
-                    width=outer_width,
-                    joint="curve",
-                )
-                draw.line(
-                    points,
-                    fill=inner,
-                    width=inner_width,
-                    joint="curve",
-                )
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = centers[(q, r)]

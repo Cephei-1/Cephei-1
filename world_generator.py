@@ -48,17 +48,48 @@ class WorldGenerator:
                 cell = hex_map.cells.get((q, r))
                 if cell and cell["biome"] != "Wasser":
                     cell["feature"] = "Keins"
-                path.append(
-                    (
-                        math.sqrt(3) * (q + 0.5 * (r % 2)),
-                        1.5 * r,
+                    path.append(
+                        (
+                            math.sqrt(3) * (q + 0.5 * (r % 2)),
+                            1.5 * r,
+                        )
                     )
-                )
-                q = max(
-                    0,
-                    min(
-                        hex_map.cols - 1,
-                        q + self.rng.choice([-1, 0, 0, 1]),
-                    ),
-                )
-            hex_map.paths["Fluss"].append(path)
+                elif len(path) > 1:
+                    hex_map.paths["Fluss"].append(path)
+                    path = []
+
+                if r + 1 < hex_map.rows:
+                    if cell and cell["biome"] != "Wasser":
+                        next_qs = (
+                            (q - 1, q)
+                            if r % 2 == 0
+                            else (q, q + 1)
+                        )
+                        land_neighbors = [
+                            next_q
+                            for next_q in next_qs
+                            if (
+                                0 <= next_q < hex_map.cols
+                                and hex_map.cells[(next_q, r + 1)]["biome"]
+                                != "Wasser"
+                            )
+                        ]
+                        if land_neighbors:
+                            q = self.rng.choice(land_neighbors)
+                            continue
+
+                    if len(path) > 1:
+                        hex_map.paths["Fluss"].append(path)
+                    path = []
+                    land_cells = [
+                        next_q
+                        for next_q in range(hex_map.cols)
+                        if hex_map.cells[(next_q, r + 1)]["biome"] != "Wasser"
+                    ]
+                    q = (
+                        self.rng.choice(land_cells)
+                        if land_cells
+                        else self.rng.randrange(hex_map.cols)
+                    )
+            if len(path) > 1:
+                hex_map.paths["Fluss"].append(path)
