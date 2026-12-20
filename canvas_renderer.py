@@ -9,6 +9,7 @@ from config import (
     BG,
     FEATURE_ICON_COVERAGE,
     FEATURE_ICONS,
+    FEATURE_ICON_VERTICAL_OFFSET,
     GRID,
     TERRAIN_BACKGROUNDS,
 )
@@ -170,6 +171,7 @@ class CanvasRenderer:
                 if coverage > 1
                 else cy - icon.height / 2
             ))
+            icon_top -= int(round(radius * FEATURE_ICON_VERTICAL_OFFSET.get(feature, 0)))
             rounded_cx, rounded_cy = int(round(cx)), int(round(cy))
             cache_key = (
                 feature,
@@ -194,14 +196,6 @@ class CanvasRenderer:
                 icon_top + icon.height / 2,
                 image=photo,
             )
-        elif feature == "Poi":
-            s = radius * 0.1
-            self.canvas.create_oval(
-                cx - s, cy - s, cx + s, cy + s,
-                fill="#978783",
-                outline="#4B2D22",
-            )
-
     def draw_route_stroke(self, points, feature, radius):
         route = make_route_image(points, feature, radius)
         if route is None:

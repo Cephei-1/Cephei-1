@@ -7,6 +7,7 @@ from config import (
     BG,
     FEATURE_ICON_COVERAGE,
     FEATURE_ICONS,
+    FEATURE_ICON_VERTICAL_OFFSET,
     GRID,
     TERRAIN_BACKGROUNDS,
 )
@@ -113,6 +114,7 @@ class PngRenderer:
                 if coverage > 1
                 else int(round(cy - icon.height / 2))
             )
+            icon_top -= int(round(radius * FEATURE_ICON_VERTICAL_OFFSET.get(feature, 0)))
             icon = clip_map_icon_lower_edges(
                 icon,
                 icon_left,
@@ -146,13 +148,6 @@ class PngRenderer:
             ]
             draw.line(points, fill="#6F5335", width=max(5, int(radius * 0.2)), joint="curve")
             draw.line(points, fill="#D6BD8D", width=max(2, int(radius * 0.1)), joint="curve")
-        elif feature == "Poi":
-            draw.ellipse(
-                (cx - radius * 0.1, cy - radius * 0.1, cx + radius * 0.1, cy + radius * 0.1),
-                fill="#978783",
-                outline="#4B2D22",
-            )
-
     def render(self, scale=3, align_foundry_grid=False):
         radius = int(self.app.hex_size * scale)
         if align_foundry_grid:
