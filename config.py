@@ -62,6 +62,7 @@ FEATURE_ICONS = {
     "Haus2": "house2.png",
     "Oase1": "oasis1.png",
     "Dorf1": "village1.png",
+    "Poi": "monolith1.png",
     "Höhle": "cave1.png",
 }
 FEATURE_ICON_COVERAGE = {
@@ -73,14 +74,18 @@ FEATURE_ICON_COVERAGE = {
     "Haus2": 0.5,
     "Oase1": 1.5,
     "Dorf1": 1.2,
+    "Monolith": 1.0,
     "Höhle": 1,
+}
+FEATURE_ICON_VERTICAL_OFFSET = {
+    "Monolith": 0.15,
 }
 FEATURE_COLORS = {
     "Berg": "#77736B",
     "Fluss": "#55BCEB",
     "Straße": "#B99A69",
     "Burg": "#E4E0D5",
-    "Poi": "#978783",
+    "Monolith": "#978783",
 }
 BG = "#E8E5DC"
 GRID = "#5B5C5C"
