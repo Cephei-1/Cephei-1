@@ -50,7 +50,7 @@ FEATURES = [
     "Haus2",
     "Oase1",
     "Dorf1",
-    "Poi",
+    "Monolith",
     "Höhle",
 ]
 FEATURE_ICONS = {
@@ -62,7 +62,7 @@ FEATURE_ICONS = {
     "Haus2": "house2.png",
     "Oase1": "oasis1.png",
     "Dorf1": "village1.png",
-    "Poi": "monolith1.png",
+    "Monolith": "monolith1.png",
     "Höhle": "cave1.png",
 }
 FEATURE_ICON_COVERAGE = {
