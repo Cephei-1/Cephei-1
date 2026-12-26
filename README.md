@@ -10,7 +10,7 @@ Start:
 Enthalten:
 - Kartengröße frei einstellen
 - Diverse Biome 
-- Zufällige Pflanzen-Ebene in unterstützten Biomen
+- Pflanzen-Vordergründe in unterstützten Biomen per „Vordergrund erzeugen“ einblenden; Erinnerung vor dem Export, falls noch nicht erzeugt
 - Zoomen und Verschieben der Karte
 - Biome und Kartenelemente auf Hexfelder malen
 - Flüsse und Straßen mit dem Bleistift frei zeichnen und über Wegpunkte bearbeiten

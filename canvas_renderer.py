@@ -39,6 +39,11 @@ class CanvasRenderer:
         self.foreground_cache = TerrainForegroundCache()
         self.foreground_photo_cache = {}
         self.route_photo_cache = []
+        self._image_item_sources = {}
+        self._image_item_photos = {}
+        self._preview_photo_cache = {}
+        self._render_zoom = app.zoom
+        self._displayed_zoom = app.zoom
 
     def clear_photo_caches(self, radius):
         if radius != self.render_radius:
@@ -112,8 +117,10 @@ class CanvasRenderer:
                 joint="curve",
             )
             photo = ImageTk.PhotoImage(image, master=self.canvas)
-            self.photo_cache[cache_key] = photo
-        self.canvas.create_image(cx, cy, image=photo)
+            self.photo_cache[cache_key] = (photo, image)
+        else:
+            photo, image = self.photo_cache[cache_key]
+        self._create_image_item(cx, cy, photo, image)
 
     def draw_feature(self, cx, cy, radius, feature):
         if feature in FEATURE_ICONS:
@@ -163,12 +170,64 @@ class CanvasRenderer:
                     radius,
                 )
                 photo = ImageTk.PhotoImage(icon, master=self.canvas)
-                self.feature_icon_photo_cache[cache_key] = photo
-            self.canvas.create_image(
+                self.feature_icon_photo_cache[cache_key] = (photo, icon)
+            else:
+                photo, icon = photo
+            self._create_image_item(
                 icon_left + icon.width / 2,
                 icon_top + icon.height / 2,
-                image=photo,
+                photo,
+                icon,
             )
+
+    def _create_image_item(self, x, y, photo, source, **options):
+        item = self.canvas.create_image(x, y, image=photo, **options)
+        self._image_item_sources[item] = source
+        self._image_item_photos[item] = photo
+        return item
+
+    def preview_zoom(self, zoom):
+        if zoom == self._displayed_zoom or not self._image_item_sources:
+            return
+
+        factor = zoom / self._displayed_zoom
+        origin_x = 24 + self.app.offset_x
+        origin_y = 24 + self.app.offset_y
+        self.canvas.scale("all", origin_x, origin_y, factor, factor)
+
+        image_scale = zoom / self._render_zoom
+        photos = {}
+        for item, source in self._image_item_sources.items():
+            size = (
+                max(1, int(round(source.width * image_scale))),
+                max(1, int(round(source.height * image_scale))),
+            )
+            photo_key = (id(source), size)
+            photo = photos.get(photo_key)
+            if photo is None:
+                resized = (
+                    source
+                    if source.size == size
+                    else source.resize(size, Image.LANCZOS)
+                )
+                photo = ImageTk.PhotoImage(resized, master=self.canvas)
+                photos[photo_key] = photo
+            self.canvas.itemconfigure(item, image=photo)
+            self._image_item_photos[item] = photo
+
+        self._preview_photo_cache = photos
+        self._displayed_zoom = zoom
+
+        radius = self.app.hex_size * zoom
+        max_x = max_y = 0
+        for q, r in self.hex_map.cells:
+            cx, cy = self.app.cell_center(q, r)
+            max_x = max(max_x, cx + radius + 10)
+            max_y = max(max_y, cy + radius + 10)
+        self.canvas.configure(
+            scrollregion=(0, 0, max_x + 20, max_y + 20)
+        )
+
     def draw_route_stroke(self, points, feature, radius):
         route = make_route_image(points, feature, radius)
         if route is None:
@@ -176,16 +235,20 @@ class CanvasRenderer:
         image, left, top = route
         photo = ImageTk.PhotoImage(image, master=self.canvas)
         self.route_photo_cache.append(photo)
-        self.canvas.create_image(
+        self._create_image_item(
             left,
             top,
+            photo,
+            image,
             anchor=tk.NW,
-            image=photo,
         )
 
     def draw_map(self):
         self.canvas.delete("all")
         self.route_photo_cache.clear()
+        self._image_item_sources.clear()
+        self._image_item_photos.clear()
+        self._preview_photo_cache.clear()
         radius = self.app.hex_size * self.app.zoom
         self.clear_photo_caches(radius)
         line_width = max(1, self.app.zoom)
@@ -237,11 +300,12 @@ class CanvasRenderer:
                 terrain_layer,
                 master=self.canvas,
             )
-            self.canvas.create_image(
+            self._create_image_item(
                 origin_x,
                 origin_y,
+                terrain_photo,
+                terrain_layer,
                 anchor=tk.NW,
-                image=terrain_photo,
             )
             self.terrain_photo = terrain_photo
 
@@ -278,22 +342,28 @@ class CanvasRenderer:
                     self.draw_route_stroke(points, feature, radius)
 
         current_photo_cache = {}
-        for plant, left, top in self.foreground_cache.get_placements(
-            self.hex_map.cells,
-            centers,
-            radius,
-        ):
+        foreground_placements = (
+            self.foreground_cache.get_placements(
+                self.hex_map.cells,
+                centers,
+                radius,
+            )
+            if self.app.show_terrain_foregrounds
+            else ()
+        )
+        for plant, left, top in foreground_placements:
             photo_entry = self.foreground_photo_cache.get(id(plant))
             if photo_entry is None or photo_entry[0] is not plant:
                 photo = ImageTk.PhotoImage(plant, master=self.canvas)
             else:
                 photo = photo_entry[1]
             current_photo_cache[id(plant)] = (plant, photo)
-            self.canvas.create_image(
+            self._create_image_item(
                 left,
                 top,
+                photo,
+                plant,
                 anchor=tk.NW,
-                image=photo,
             )
         self.foreground_photo_cache = current_photo_cache
 
@@ -376,3 +446,5 @@ class CanvasRenderer:
         self.canvas.configure(
             scrollregion=(0, 0, max_x + 20, max_y + 20)
         )
+        self._render_zoom = self.app.zoom
+        self._displayed_zoom = self.app.zoom

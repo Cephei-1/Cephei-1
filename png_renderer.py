@@ -228,12 +228,13 @@ class PngRenderer:
                     route_image, left, top = route
                     image.paste(route_image, (left, top), route_image)
 
-        for plant, left, top in self.foreground_cache.get_placements(
-            self.hex_map.cells,
-            centers,
-            radius,
-        ):
-            image.paste(plant, (left, top), plant)
+        if self.app.show_terrain_foregrounds:
+            for plant, left, top in self.foreground_cache.get_placements(
+                self.hex_map.cells,
+                centers,
+                radius,
+            ):
+                image.paste(plant, (left, top), plant)
 
         if self.app.show_grid:
             line_width = max(2, scale)

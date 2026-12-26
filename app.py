@@ -6,7 +6,7 @@ from tkinter import ttk, filedialog, messagebox
 from copy import deepcopy
 
 from canvas_renderer import CanvasRenderer
-from config import BG, BIOMES, FEATURES, GRID
+from config import BG, BIOMES, FEATURES, GRID, TERRAIN_FOREGROUNDS
 from geometry import axial_to_pixel
 from model import HexMap
 from png_renderer import PngRenderer
@@ -31,6 +31,7 @@ class FantasyWorldBuilder:
         self.show_grid = True
         self.half_grid_opacity = False
         self.show_coords = False
+        self.show_terrain_foregrounds = False
         self.current_tool = tk.StringVar(value="Wald")
         self.tool_type = tk.StringVar(value="biome")
         self.drag_last = None
@@ -49,6 +50,7 @@ class FantasyWorldBuilder:
         self.project_store = ProjectStore()
         self.undo_history = []
         self.pending_undo_state = None
+        self.zoom_redraw_job = None
 
         self._build_ui()
         self.canvas_renderer = CanvasRenderer(
@@ -302,6 +304,11 @@ class FantasyWorldBuilder:
             command=self.generate_world,
             style="Primary.TButton",
         ).pack(fill="x", pady=4)
+        ttk.Button(
+            side,
+            text="Vordergrund erzeugen",
+            command=self.generate_terrain_foregrounds,
+        ).pack(fill="x", pady=2)
 
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(
@@ -604,18 +611,30 @@ class FantasyWorldBuilder:
         self.draw_map()
 
     def zoom_by(self, factor):
-        self.zoom = max(0.35, min(2.5, self.zoom * factor))
-        self.draw_map()
+        self._set_zoom(self.zoom * factor)
 
     def reset_zoom(self):
-        self.zoom = 1.0
-        self.draw_map()
+        self._set_zoom(1.0)
 
     def zoom_at(self, event, factor):
-        old_zoom = self.zoom
-        self.zoom = max(0.35, min(2.5, old_zoom * factor))
-        if self.zoom != old_zoom:
-            self.draw_map()
+        self._set_zoom(self.zoom * factor)
+
+    def _set_zoom(self, zoom):
+        zoom = max(0.35, min(2.5, zoom))
+        if zoom == self.zoom:
+            return
+        self.zoom = zoom
+        self.canvas_renderer.preview_zoom(self.zoom)
+        if self.zoom_redraw_job is not None:
+            self.root.after_cancel(self.zoom_redraw_job)
+        self.zoom_redraw_job = self.root.after(
+            180,
+            self._finish_zoom_redraw,
+        )
+
+    def _finish_zoom_redraw(self):
+        self.zoom_redraw_job = None
+        self.draw_map()
 
     def mouse_zoom(self, event):
         self.zoom_at(event, 1.12 if event.delta > 0 else 0.89)
@@ -636,8 +655,35 @@ class FantasyWorldBuilder:
         )
 
     def draw_map(self):
+        if self.zoom_redraw_job is not None:
+            self.root.after_cancel(self.zoom_redraw_job)
+            self.zoom_redraw_job = None
         if hasattr(self, "canvas_renderer"):
             self.canvas_renderer.draw_map()
+
+    def generate_terrain_foregrounds(self):
+        self.show_terrain_foregrounds = True
+        self.draw_map()
+
+    def _confirm_foregrounds_before_export(self):
+        if self.show_terrain_foregrounds or not any(
+            data.get("biome") in TERRAIN_FOREGROUNDS
+            for data in self.hex_map.cells.values()
+        ):
+            return True
+
+        choice = messagebox.askyesnocancel(
+            "Vordergrund nicht erzeugt",
+            "Für diese Karte wurden noch keine Vordergrundbilder erzeugt.\n\n"
+            "Ja: Vordergrund jetzt erzeugen und anschließend exportieren.\n"
+            "Nein: Ohne Vordergrund exportieren.\n"
+            "Abbrechen: Export abbrechen.",
+        )
+        if choice is None:
+            return False
+        if choice:
+            self.generate_terrain_foregrounds()
+        return True
 
     def _capture_map_state(self):
         return {
@@ -1053,6 +1099,8 @@ class FantasyWorldBuilder:
         )
         if not path:
             return
+        if not self._confirm_foregrounds_before_export():
+            return
         try:
             self.png_renderer.render().save(path, "PNG")
             messagebox.showinfo(
@@ -1077,6 +1125,8 @@ class FantasyWorldBuilder:
             "Datei überschreiben",
             f"Die Datei existiert bereits:\n{json_path}\n\nÜberschreiben?",
         ):
+            return
+        if not self._confirm_foregrounds_before_export():
             return
 
         try:
