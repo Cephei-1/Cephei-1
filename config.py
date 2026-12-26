@@ -12,6 +12,9 @@ BIOMES = {
     "Wiese": "#A4CE56",
     "Strand": "#F2E3C6",
 }
+BIOME_BLEND_GROUPS = (
+    frozenset(("Dschungel", "Wald", "Wiese")),
+)
 TERRAIN_BACKGROUNDS = {
     "Wald": "forest1.png",
     "Wasser": "water3.png",

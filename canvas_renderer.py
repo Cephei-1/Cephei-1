@@ -21,6 +21,7 @@ from geometry import (
 )
 from map_icon_utils import clip_map_icon_lower_edges
 from route_rendering import make_route_image, smooth_route_points
+from terrain_blending import blend_compatible_biome_edges
 from terrain_foreground import TerrainForegroundCache
 
 
@@ -92,34 +93,6 @@ class CanvasRenderer:
         texture.putalpha(mask)
 
         return texture
-
-    def draw_terrain_hex(
-        self,
-        cx,
-        cy,
-        radius,
-        biome,
-        q,
-        r,
-    ):
-        cache_key = (
-            biome,
-            int(math.ceil(radius * 2)),
-            radius,
-            q,
-            r,
-        )
-        photo = self.photo_cache.get(cache_key)
-        if photo is None:
-            image = self.terrain_hex_image(
-                biome,
-                radius,
-                q,
-                r,
-            )
-            photo = ImageTk.PhotoImage(image, master=self.canvas)
-            self.photo_cache[cache_key] = photo
-        self.canvas.create_image(cx, cy, image=photo)
 
     def draw_grid_hex(self, cx, cy, radius, line_width, alpha=None):
         size = max(1, int(math.ceil(radius * 2)))
@@ -218,20 +191,59 @@ class CanvasRenderer:
         line_width = max(1, self.app.zoom)
         max_x = max_y = 0
         centers = {}
+        terrain_tiles = []
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
             centers[(q, r)] = (cx, cy)
-            self.draw_terrain_hex(
-                cx,
-                cy,
-                radius,
-                data["biome"],
-                q,
-                r,
+            terrain = self.terrain_hex_image(
+                data["biome"], radius, q, r
             )
+            left = int(round(cx - terrain.width / 2))
+            top = int(round(cy - terrain.height / 2))
+            terrain_tiles.append((terrain, left, top))
             max_x = max(max_x, cx + radius + 10)
             max_y = max(max_y, cy + radius + 10)
+
+        if terrain_tiles:
+            origin_x = min(left for _, left, _ in terrain_tiles)
+            origin_y = min(top for _, _, top in terrain_tiles)
+            right = max(
+                left + terrain.width
+                for terrain, left, _ in terrain_tiles
+            )
+            bottom = max(
+                top + terrain.height
+                for terrain, _, top in terrain_tiles
+            )
+            terrain_layer = Image.new(
+                "RGBA",
+                (right - origin_x, bottom - origin_y),
+                (0, 0, 0, 0),
+            )
+            for terrain, left, top in terrain_tiles:
+                terrain_layer.alpha_composite(
+                    terrain,
+                    dest=(left - origin_x, top - origin_y),
+                )
+            terrain_layer = blend_compatible_biome_edges(
+                terrain_layer,
+                self.hex_map.cells,
+                centers,
+                radius,
+                origin=(origin_x, origin_y),
+            )
+            terrain_photo = ImageTk.PhotoImage(
+                terrain_layer,
+                master=self.canvas,
+            )
+            self.canvas.create_image(
+                origin_x,
+                origin_y,
+                anchor=tk.NW,
+                image=terrain_photo,
+            )
+            self.terrain_photo = terrain_photo
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)

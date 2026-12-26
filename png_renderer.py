@@ -20,6 +20,7 @@ from geometry import (
 )
 from map_icon_utils import clip_map_icon_lower_edges
 from route_rendering import make_route_image, smooth_route_points
+from terrain_blending import blend_compatible_biome_edges
 from terrain_foreground import TerrainForegroundCache
 
 
@@ -187,6 +188,14 @@ class PngRenderer:
             left = int(round(cx - terrain.width / 2))
             top = int(round(cy - terrain.height / 2))
             image.paste(terrain, (left, top), terrain)
+
+        image = blend_compatible_biome_edges(
+            image,
+            self.hex_map.cells,
+            centers,
+            radius,
+            origin=(0, 0),
+        )
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = centers[(q, r)]
