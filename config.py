@@ -13,11 +13,11 @@ BIOMES = {
     "Strand": "#F2E3C6",
 }
 TERRAIN_BACKGROUNDS = {
-    "Wald": "grassBright2.png",
+    "Wald": "forest1.png",
     "Wasser": "water3.png",
     "Eis": "snow1.png",
     "Wüste": "desert1.png",
-    "Dschungel": "grass1.png",
+    "Dschungel": "jungle1.png",
     "Stadt": "city1.png",
     "Sumpf": "swamp2.png",
     "Wiese": "grass2.png",
@@ -71,7 +71,7 @@ FEATURE_ICON_COVERAGE = {
     "Burg": 1.2,
     "See": 1,
     "Haus1": 1.1,
-    "Haus2": 0.5,
+    "Haus2": 1,
     "Oase1": 1.5,
     "Dorf1": 1.2,
     "Monolith": 1.0,
