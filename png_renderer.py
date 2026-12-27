@@ -151,24 +151,22 @@ class PngRenderer:
             draw.line(points, fill="#D6BD8D", width=max(2, int(radius * 0.1)), joint="curve")
     def render(self, scale=3, align_foundry_grid=False):
         radius = int(self.app.hex_size * scale)
+        line_width = max(2, scale)
         if align_foundry_grid:
             margin_x = radius * math.sqrt(3)
             margin_y = radius
             width = math.ceil(radius * math.sqrt(3) * (self.hex_map.cols + 1))
             height = math.ceil(radius * (1.5 * (self.hex_map.rows - 1) + 2))
         else:
-            margin_x = margin_y = radius + 30 * scale
-            width = int(
-                radius * math.sqrt(3) * (
-                    self.hex_map.cols + (self.hex_map.rows - 1) / 2
-                )
-                + 2 * margin_x
-            )
-            height = int(
-                radius * 1.5 * (self.hex_map.rows - 1)
-                + 2 * margin_y
-                + radius
-            )
+            grid_padding = line_width + 1 if self.app.show_grid else 0
+            margin_x = radius * math.sqrt(3) / 2 + grid_padding
+            margin_y = radius + grid_padding
+            width = math.ceil(
+                radius * math.sqrt(3) * (self.hex_map.cols + 0.5)
+            ) + 2 * grid_padding
+            height = math.ceil(
+                radius * (1.5 * (self.hex_map.rows - 1) + 2)
+            ) + 2 * grid_padding
 
         image = Image.new("RGB", (width, height), BG)
         draw = ImageDraw.Draw(image)
@@ -196,6 +194,7 @@ class PngRenderer:
             radius,
             origin=(0, 0),
         )
+        draw = ImageDraw.Draw(image)
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = centers[(q, r)]
@@ -237,7 +236,6 @@ class PngRenderer:
                 image.paste(plant, (left, top), plant)
 
         if self.app.show_grid:
-            line_width = max(2, scale)
             if self.app.half_grid_opacity:
                 grid_color = tuple(
                     int(GRID[index:index + 2], 16)
