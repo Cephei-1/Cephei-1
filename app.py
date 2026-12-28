@@ -181,41 +181,51 @@ class FantasyWorldBuilder:
         side_canvas.configure(yscrollcommand=side_scroll.set)
 
         side = ttk.Frame(side_canvas, padding=14)
-        side_canvas.create_window(
+        side_window = side_canvas.create_window(
             (0, 0),
             window=side,
             anchor="nw",
             width=270,
         )
+
+        def update_side_scroll_region(_event=None):
+            canvas_width = side_canvas.winfo_width()
+            viewport_height = side_canvas.winfo_height()
+            content_height = side.winfo_reqheight()
+            side_canvas.itemconfigure(side_window, width=canvas_width)
+            side_canvas.configure(
+                scrollregion=(
+                    0,
+                    0,
+                    canvas_width,
+                    max(viewport_height, content_height),
+                )
+            )
+            if content_height <= viewport_height:
+                side_canvas.yview_moveto(0)
+
         side.bind(
             "<Configure>",
-            lambda event: side_canvas.configure(
-                scrollregion=side_canvas.bbox("all")
-            ),
+            update_side_scroll_region,
         )
+        side_canvas.bind("<Configure>", update_side_scroll_region)
+        self.root.after_idle(lambda: side_canvas.yview_moveto(0))
 
         def scroll_side_menu(event):
             x_root = event.x_root
             left = side_container.winfo_rootx()
             right = left + side_container.winfo_width()
             if left <= x_root <= right:
-                side_canvas.yview_scroll(
-                    int(-1 * (event.delta / 120)),
-                    "units",
-                )
+                if event.delta > 0 and side_canvas.yview()[0] <= 0:
+                    side_canvas.yview_moveto(0)
+                elif side.winfo_reqheight() > side_canvas.winfo_height():
+                    side_canvas.yview_scroll(
+                        int(-1 * (event.delta / 120)),
+                        "units",
+                    )
+                return "break"
 
         self.root.bind_all("<MouseWheel>", scroll_side_menu)
-
-        ttk.Label(
-            side,
-            text="SnuX' Hexmap-Creator",
-            style="Title.TLabel",
-        ).pack(anchor="w", pady=(0, 2))
-        ttk.Label(
-            side,
-            text="Hextravaganter Spaß für Spielleiter",
-            style="Muted.TLabel",
-        ).pack(anchor="w", pady=(0, 12))
 
         ttk.Label(
             side,
@@ -223,30 +233,33 @@ class FantasyWorldBuilder:
             style="Section.TLabel",
         ).pack(anchor="w")
         size_box = ttk.Frame(side)
-        size_box.pack(fill="x", pady=5)
+        size_box.pack(fill="x", pady=(4, 8))
         self.cols_var = tk.IntVar(value=self.cols)
         self.rows_var = tk.IntVar(value=self.rows)
-        ttk.Label(size_box, text="Breite").grid(row=0, column=0, sticky="w")
+        size_box.columnconfigure(0, weight=1)
+        size_box.columnconfigure(1, weight=1)
+        size_box.columnconfigure(2, weight=1)
         ttk.Spinbox(
             size_box,
             from_=2,
             to=100,
-            width=6,
+            width=5,
             textvariable=self.cols_var,
-        ).grid(row=0, column=1, padx=4)
-        ttk.Label(size_box, text="Höhe").grid(row=1, column=0, sticky="w", pady=3)
+        ).grid(row=0, column=0, sticky="ew")
+        ttk.Label(size_box, text="×").grid(row=0, column=1, sticky="ew")
         ttk.Spinbox(
             size_box,
             from_=2,
             to=100,
-            width=6,
+            width=5,
             textvariable=self.rows_var,
-        ).grid(row=1, column=1, padx=4, pady=3)
+        ).grid(row=0, column=2, sticky="ew")
         ttk.Button(
             size_box,
             text="Neu",
             command=self.new_map,
-        ).grid(row=0, column=2, rowspan=2, padx=5, sticky="ns")
+        ).grid(row=0, column=3, padx=(6, 0), sticky="e")
+        size_box.columnconfigure(3, weight=0)
 
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(
@@ -255,21 +268,23 @@ class FantasyWorldBuilder:
             style="Section.TLabel",
         ).pack(anchor="w")
         tool_box = ttk.Frame(side)
-        tool_box.pack(fill="x", pady=4)
+        tool_box.pack(fill="x", pady=(4, 3))
+        tool_box.columnconfigure(0, weight=1)
+        tool_box.columnconfigure(1, weight=1)
         ttk.Radiobutton(
             tool_box,
             text="Biome",
             value="biome",
             variable=self.tool_type,
             command=self.update_tool_options,
-        ).pack(side="left")
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 2))
         ttk.Radiobutton(
             tool_box,
             text="Elemente",
             value="feature",
             variable=self.tool_type,
             command=self.update_tool_options,
-        ).pack(side="left")
+        ).grid(row=0, column=1, sticky="ew", padx=(2, 0))
 
         self.options_frame = ttk.Frame(side)
         self.options_frame.pack(fill="x", pady=3)
@@ -282,14 +297,23 @@ class FantasyWorldBuilder:
             style="Section.TLabel",
         ).pack(anchor="w")
         self.hex_var = tk.IntVar(value=self.hex_size)
-        ttk.Label(side, text="Hexgröße").pack(anchor="w")
+        hex_row = ttk.Frame(side)
+        hex_row.pack(fill="x", pady=(4, 2))
+        hex_row.columnconfigure(1, weight=1)
+        ttk.Label(hex_row, text="Hexgröße").grid(row=0, column=0, sticky="w")
+        self.hex_value_label = ttk.Label(
+            hex_row,
+            text=str(self.hex_size),
+            style="Muted.TLabel",
+        )
+        self.hex_value_label.grid(row=0, column=2, sticky="e")
         ttk.Scale(
-            side,
+            hex_row,
             from_=16,
             to=48,
             variable=self.hex_var,
             command=self.change_hex_size,
-        ).pack(fill="x")
+        ).grid(row=0, column=1, sticky="ew", padx=8)
         self.grid_var = tk.BooleanVar(value=True)
         self.grid_opacity_var = tk.BooleanVar(value=False)
         self.coords_var = tk.BooleanVar(value=False)
@@ -298,39 +322,41 @@ class FantasyWorldBuilder:
             text="Hex-Grenzen anzeigen",
             variable=self.grid_var,
             command=self.toggle_grid,
-        ).pack(anchor="w")
+        ).pack(anchor="w", pady=(1, 0))
         ttk.Checkbutton(
             side,
             text="Hex-Raster 50% Deckkraft",
             variable=self.grid_opacity_var,
             command=self.toggle_grid_opacity,
-        ).pack(anchor="w")
+        ).pack(anchor="w", pady=(1, 0))
         ttk.Checkbutton(
             side,
             text="Koordinaten anzeigen",
             variable=self.coords_var,
             command=self.toggle_coords,
-        ).pack(anchor="w")
+        ).pack(anchor="w", pady=(1, 0))
 
         zoom_row = ttk.Frame(side)
-        zoom_row.pack(fill="x", pady=5)
+        zoom_row.pack(fill="x", pady=(5, 2))
+        zoom_row.columnconfigure(1, weight=1)
         ttk.Button(
             zoom_row,
             text="-",
             width=4,
             command=lambda: self.zoom_by(0.85),
-        ).pack(side="left")
-        ttk.Button(
+        ).grid(row=0, column=0)
+        self.zoom_label = ttk.Button(
             zoom_row,
             text="100 %",
             command=self.reset_zoom,
-        ).pack(side="left", padx=5)
+        )
+        self.zoom_label.grid(row=0, column=1, padx=5, sticky="ew")
         ttk.Button(
             zoom_row,
             text="+",
             width=4,
             command=lambda: self.zoom_by(1.18),
-        ).pack(side="left")
+        ).grid(row=0, column=2)
 
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(
@@ -338,33 +364,49 @@ class FantasyWorldBuilder:
             text="Weltgenerator",
             style="Section.TLabel",
         ).pack(anchor="w")
-        ttk.Label(side, text="Berg/ Wasser / Wüste usw.").pack(anchor="w")
         self.randomness = tk.IntVar(value=55)
-        ttk.Label(side, text="Biom-Mischung").pack(anchor="w")
+        mix_row = ttk.Frame(side)
+        mix_row.pack(fill="x", pady=(4, 2))
+        mix_row.columnconfigure(1, weight=1)
+        ttk.Label(mix_row, text="Biom-Mischung").grid(row=0, column=0, sticky="w")
+        self.mix_value_label = ttk.Label(
+            mix_row,
+            text="55 %",
+            style="Muted.TLabel",
+        )
+        self.mix_value_label.grid(row=0, column=2, sticky="e")
         ttk.Scale(
-            side,
+            mix_row,
             from_=0,
             to=100,
             variable=self.randomness,
-        ).pack(fill="x")
+            command=lambda value: self.mix_value_label.config(
+                text=f"{int(float(value))} %"
+            ),
+        ).grid(row=0, column=1, sticky="ew", padx=8)
         ttk.Button(
             side,
             text="Zufällige Welt erzeugen",
             command=self.generate_world,
             style="Primary.TButton",
         ).pack(fill="x", pady=4)
+        ttk.Label(
+            side,
+            text="Küsten",
+            style="Section.TLabel",
+        ).pack(anchor="w", pady=(4, 2))
         coastal_buttons = ttk.Frame(side)
-        coastal_buttons.pack(fill="x", pady=2)
+        coastal_buttons.pack(fill="x", pady=(0, 4))
         coastal_buttons.columnconfigure(0, weight=1)
         coastal_buttons.columnconfigure(1, weight=1)
         ttk.Button(
             coastal_buttons,
-            text="Küstenwasser\neinstellen...",
+            text="Einstellungen",
             command=self.open_coastal_water_settings,
         ).grid(row=0, column=0, sticky="nsew", padx=(0, 2))
         ttk.Button(
             coastal_buttons,
-            text="Küstenlinien\nerzeugen",
+            text="Zeichnen",
             command=self.generate_coastal_water,
             style="Primary.TButton",
         ).grid(row=0, column=1, sticky="nsew", padx=(2, 0))
@@ -372,7 +414,7 @@ class FantasyWorldBuilder:
             side,
             text="Vordergrund erzeugen",
             command=self.generate_terrain_foregrounds,
-        ).pack(fill="x", pady=2)
+        ).pack(fill="x", pady=(2, 0))
 
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(
@@ -380,29 +422,36 @@ class FantasyWorldBuilder:
             text="Projekt & Export",
             style="Section.TLabel",
         ).pack(anchor="w")
+        export_buttons = ttk.Frame(side)
+        export_buttons.pack(fill="x", pady=(4, 2))
+        export_buttons.columnconfigure(0, weight=1)
+        export_buttons.columnconfigure(1, weight=1)
         ttk.Button(
-            side,
-            text="Projekt speichern (JSON)",
+            export_buttons,
+            text="Speichern",
             command=self.save_project,
-        ).pack(fill="x", pady=2)
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 2), pady=(0, 4))
         ttk.Button(
-            side,
-            text="Projekt laden (JSON)",
+            export_buttons,
+            text="Laden",
             command=self.load_project,
-        ).pack(fill="x", pady=2)
+        ).grid(row=0, column=1, sticky="ew", padx=(2, 0), pady=(0, 4))
         ttk.Button(
-            side,
-            text="Als PNG exportieren",
+            export_buttons,
+            text="PNG Export",
             command=self.export_png,
-        ).pack(fill="x", pady=2)
+        ).grid(row=1, column=0, sticky="ew", padx=(0, 2))
         ttk.Button(
-            side,
-            text="Für Foundry VTT exportieren",
+            export_buttons,
+            text="Foundry VTT",
             command=self.export_foundry,
-        ).pack(fill="x", pady=2)
+        ).grid(row=1, column=1, sticky="ew", padx=(2, 0))
 
-        ttk.Label(
-            side,
+        ttk.Separator(side).pack(fill="x", pady=8)
+        shortcuts_frame = ttk.Frame(side)
+        shortcuts_frame.pack(fill="x")
+        shortcuts_content = ttk.Label(
+            shortcuts_frame,
             text="Malen: linke Maustaste\n"
                  "Fluss/Straße: Bleistift, Zeichnen beenden, Punkte ziehen "
                  "oder auf der Linie klicken; auf freier Fläche ziehen, "
@@ -412,7 +461,26 @@ class FantasyWorldBuilder:
                  "Mausrad: Zoom",
             justify="left",
             wraplength=240,
-        ).pack(anchor="w", pady=(12, 0))
+        )
+
+        shortcuts_open = {"value": False}
+
+        def toggle_shortcuts():
+            if shortcuts_open["value"]:
+                shortcuts_content.pack_forget()
+                shortcuts_toggle.configure(text="▸ Shortcuts & Hinweise")
+                shortcuts_open["value"] = False
+            else:
+                shortcuts_content.pack(fill="x", pady=(6, 0))
+                shortcuts_toggle.configure(text="▾ Shortcuts & Hinweise")
+                shortcuts_open["value"] = True
+
+        shortcuts_toggle = ttk.Button(
+            shortcuts_frame,
+            text="▸ Shortcuts & Hinweise",
+            command=toggle_shortcuts,
+        )
+        shortcuts_toggle.pack(fill="x")
 
         area = ttk.Frame(self.root, padding=6)
         area.grid(row=0, column=1, sticky="nsew")
@@ -654,6 +722,8 @@ class FantasyWorldBuilder:
 
     def change_hex_size(self, value):
         self.hex_size = int(float(value))
+        if hasattr(self, "hex_value_label"):
+            self.hex_value_label.configure(text=str(self.hex_size))
         self.draw_map()
 
     def toggle_grid(self):
@@ -682,6 +752,8 @@ class FantasyWorldBuilder:
         if zoom == self.zoom:
             return
         self.zoom = zoom
+        if hasattr(self, "zoom_label"):
+            self.zoom_label.configure(text=f"{round(self.zoom * 100)} %")
         self.canvas_renderer.preview_zoom(self.zoom)
         if self.zoom_redraw_job is not None:
             self.root.after_cancel(self.zoom_redraw_job)
