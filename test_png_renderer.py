@@ -11,6 +11,44 @@ from png_renderer import PngRenderer
 
 
 class PngRendererTests(unittest.TestCase):
+    def test_png_coastline_is_only_rendered_after_manual_generation(self):
+        hex_map = HexMap(cols=1, rows=1)
+        app = SimpleNamespace(
+            hex_size=20,
+            show_terrain_foregrounds=False,
+            show_grid=False,
+            half_grid_opacity=False,
+            show_coords=False,
+            coastal_water_generated=False,
+        )
+        renderer = PngRenderer(hex_map, app)
+        with patch(
+            "png_renderer.render_coastal_water",
+            side_effect=lambda *args, **kwargs: Image.new(
+                "RGBA",
+                args[3],
+            ),
+        ) as render_water:
+            renderer.render(scale=1)
+            render_water.assert_not_called()
+
+            app.coastal_water_generated = True
+            renderer.render(scale=1)
+            render_water.assert_called_once()
+
+    def test_terrain_texture_sources_and_resizes_are_cached(self):
+        renderer = PngRenderer(HexMap(cols=1, rows=1), SimpleNamespace())
+        with patch(
+            "png_renderer.Image.open",
+            wraps=Image.open,
+        ) as open_source:
+            first = renderer.terrain_hex_image("Wiese", 20, 0, 0)
+            repeated = renderer.terrain_hex_image("Wiese", 20, 0, 0)
+
+        self.assertEqual(open_source.call_count, 1)
+        self.assertEqual(len(renderer.sampling_cache), 1)
+        self.assertEqual(first.tobytes(), repeated.tobytes())
+
     def test_export_dimensions_fit_hexmap_independent_of_row_count(self):
         sizes = []
         for rows in (2, 12):

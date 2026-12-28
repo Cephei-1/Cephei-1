@@ -1,4 +1,5 @@
 import math
+import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -11,6 +12,7 @@ from config import (
     GRID,
     TERRAIN_BACKGROUNDS,
 )
+from coastal_water import render_coastal_water
 from geometry import (
     axial_to_pixel,
     edge_midpoint,
@@ -44,6 +46,8 @@ class PngRenderer:
         self.app = app
         self.foreground_cache = TerrainForegroundCache()
         self.feature_icon_sources = {}
+        self.source_cache = {}
+        self.sampling_cache = {}
 
     def terrain_hex_image(
         self,
@@ -53,27 +57,33 @@ class PngRenderer:
         r,
     ):
         size = max(1, int(math.ceil(radius * 2)))
-        asset_path = (
-            Path(__file__).resolve().parent
-            / "assets"
-            / "terrain"
-            / TERRAIN_BACKGROUNDS[biome]
-        )
-        with Image.open(asset_path) as source:
-            source = source.convert("RGB")
-            sampling_size = int(math.ceil(size / 0.7))
-            source = source.resize(
-                (sampling_size, sampling_size),
-                Image.LANCZOS,
+        if biome not in self.source_cache:
+            asset_path = (
+                Path(__file__).resolve().parent
+                / "assets"
+                / "terrain"
+                / TERRAIN_BACKGROUNDS[biome]
+            )
+            with Image.open(asset_path) as source:
+                self.source_cache[biome] = source.convert("RGB")
+
+        sampling_size = int(math.ceil(size / 0.7))
+        sampling_key = (biome, sampling_size)
+        if sampling_key not in self.sampling_cache:
+            self.sampling_cache[sampling_key] = (
+                self.source_cache[biome].resize(
+                    (sampling_size, sampling_size),
+                    Image.LANCZOS,
+                )
             )
 
-        rng = __import__("random").Random(
+        rng = random.Random(
             q * 73856093 + r * 19349663 + len(biome) * 83492791
         )
         max_offset = sampling_size - size
         left = rng.randint(0, max_offset)
         top = rng.randint(0, max_offset)
-        texture = source.crop(
+        texture = self.sampling_cache[sampling_key].crop(
             (left, top, left + size, top + size)
         ).convert("RGBA")
 
@@ -194,6 +204,23 @@ class PngRenderer:
             radius,
             origin=(0, 0),
         )
+        if getattr(self.app, "coastal_water_generated", False):
+            water_layer = render_coastal_water(
+                self.hex_map.cells,
+                centers,
+                radius,
+                image.size,
+                frequency=getattr(self.app, "coastal_water_frequency", 100),
+                depth=getattr(self.app, "coastal_water_depth", 60),
+                irregularity=getattr(
+                    self.app,
+                    "coastal_water_irregularity",
+                    55,
+                ),
+                branching=getattr(self.app, "coastal_water_branching", 30),
+                seed=getattr(self.app, "coastal_water_seed", 17),
+            )
+            image.paste(water_layer, (0, 0), water_layer)
         draw = ImageDraw.Draw(image)
 
         for (q, r), data in self.hex_map.cells.items():

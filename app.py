@@ -32,6 +32,12 @@ class FantasyWorldBuilder:
         self.half_grid_opacity = False
         self.show_coords = False
         self.show_terrain_foregrounds = False
+        self.coastal_water_frequency = 100
+        self.coastal_water_depth = 60
+        self.coastal_water_irregularity = 55
+        self.coastal_water_branching = 30
+        self.coastal_water_seed = 17
+        self.coastal_water_generated = False
         self.current_tool = tk.StringVar(value="Wald")
         self.tool_type = tk.StringVar(value="biome")
         self.drag_last = None
@@ -304,6 +310,21 @@ class FantasyWorldBuilder:
             command=self.generate_world,
             style="Primary.TButton",
         ).pack(fill="x", pady=4)
+        coastal_buttons = ttk.Frame(side)
+        coastal_buttons.pack(fill="x", pady=2)
+        coastal_buttons.columnconfigure(0, weight=1)
+        coastal_buttons.columnconfigure(1, weight=1)
+        ttk.Button(
+            coastal_buttons,
+            text="Küstenwasser\neinstellen...",
+            command=self.open_coastal_water_settings,
+        ).grid(row=0, column=0, sticky="nsew", padx=(0, 2))
+        ttk.Button(
+            coastal_buttons,
+            text="Küstenlinien\nerzeugen",
+            command=self.generate_coastal_water,
+            style="Primary.TButton",
+        ).grid(row=0, column=1, sticky="nsew", padx=(2, 0))
         ttk.Button(
             side,
             text="Vordergrund erzeugen",
@@ -663,6 +684,10 @@ class FantasyWorldBuilder:
 
     def generate_terrain_foregrounds(self):
         self.show_terrain_foregrounds = True
+        self.draw_map()
+
+    def generate_coastal_water(self):
+        self.canvas_renderer.generate_coastal_water()
         self.draw_map()
 
     def _confirm_foregrounds_before_export(self):
@@ -1036,6 +1061,85 @@ class FantasyWorldBuilder:
         self._clear_route_selection()
         self.update_route_controls()
         self.draw_map()
+
+    def open_coastal_water_settings(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Küstenwasser")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        frame = ttk.Frame(dialog, padding=14)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(
+            frame,
+            text="Unregelmäßige, mit dem Ozean verbundene Buchten",
+            wraplength=300,
+        ).pack(anchor="w", pady=(0, 8))
+
+        controls = (
+            ("Häufigkeit", self.coastal_water_frequency),
+            ("Eindringtiefe", self.coastal_water_depth),
+            ("Küsten-Unregelmäßigkeit", self.coastal_water_irregularity),
+            ("Verzweigungen", self.coastal_water_branching),
+        )
+        variables = []
+        for label, value in controls:
+            ttk.Label(frame, text=label).pack(anchor="w")
+            variable = tk.IntVar(value=value)
+            ttk.Scale(
+                frame,
+                from_=0,
+                to=100,
+                variable=variable,
+                orient="horizontal",
+                length=280,
+            ).pack(fill="x", pady=(0, 5))
+            variables.append(variable)
+
+        seed_row = ttk.Frame(frame)
+        seed_row.pack(fill="x", pady=(2, 8))
+        ttk.Label(seed_row, text="Zufalls-Seed").pack(side="left")
+        seed_var = tk.StringVar(value=str(self.coastal_water_seed))
+        ttk.Entry(
+            seed_row,
+            textvariable=seed_var,
+            width=14,
+        ).pack(side="right")
+
+        def apply_settings():
+            try:
+                seed = int(seed_var.get().strip())
+            except ValueError:
+                messagebox.showerror(
+                    "Ungültiger Seed",
+                    "Der Zufalls-Seed muss eine ganze Zahl sein.",
+                    parent=dialog,
+                )
+                return
+
+            (
+                self.coastal_water_frequency,
+                self.coastal_water_depth,
+                self.coastal_water_irregularity,
+                self.coastal_water_branching,
+            ) = (variable.get() for variable in variables)
+            self.coastal_water_seed = seed
+            self.draw_map()
+            dialog.destroy()
+
+        button_row = ttk.Frame(frame)
+        button_row.pack(fill="x", pady=(5, 0))
+        ttk.Button(
+            button_row,
+            text="Abbrechen",
+            command=dialog.destroy,
+        ).pack(side="right")
+        ttk.Button(
+            button_row,
+            text="Anwenden",
+            command=apply_settings,
+            style="Primary.TButton",
+        ).pack(side="right", padx=(0, 6))
 
     def save_project(self):
         path = filedialog.asksaveasfilename(

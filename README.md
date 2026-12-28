@@ -18,6 +18,7 @@ Enthalten:
 - Die letzten 10 Kartenaktionen mit Strg+Z rückgängig machen
 - Berge, Inseln, Flüsse, Straßen, Burgen, Seen, Häuser, Oasen, Dörfer und Höhlen
 - Zufallsgenerator mit einstellbarer Biome-Verteilung
+- Manuell per Button erzeugbare, seed-reproduzierbare Küstenbuchten mit einstellbarer Häufigkeit, Tiefe, Unregelmäßigkeit und Verzweigung; nach Karten-, Zoom- oder Küsteneinstellungsänderungen erneut erzeugen
 - Hex-Raster, Koordinaten und Hexgröße ein-/ausblenden bzw. ändern
 - Projekte als JSON speichern und laden
 - Hochauflösender PNG-Export

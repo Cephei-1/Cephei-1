@@ -13,6 +13,7 @@ from config import (
     GRID,
     TERRAIN_BACKGROUNDS,
 )
+from coastal_water import render_coastal_water
 from geometry import (
     edge_midpoint,
     edge_seed,
@@ -42,6 +43,12 @@ class CanvasRenderer:
         self._image_item_sources = {}
         self._image_item_photos = {}
         self._preview_photo_cache = {}
+        self._coastal_water_cached_key = None
+        self._coastal_water_layer = None
+        self.coastal_water_photo = None
+        self._terrain_cached_key = None
+        self._terrain_layer = None
+        self._terrain_photo = None
         self._render_zoom = app.zoom
         self._displayed_zoom = app.zoom
 
@@ -98,6 +105,69 @@ class CanvasRenderer:
         texture.putalpha(mask)
 
         return texture
+
+    def _get_terrain_image(self, centers, radius):
+        tile_size = max(1, int(math.ceil(radius * 2)))
+        tile_origins = {
+            position: (
+                int(round(center[0] - tile_size / 2)),
+                int(round(center[1] - tile_size / 2)),
+            )
+            for position, center in centers.items()
+        }
+        origin_x = min(left for left, _ in tile_origins.values())
+        origin_y = min(top for _, top in tile_origins.values())
+        right = max(left + tile_size for left, _ in tile_origins.values())
+        bottom = max(top + tile_size for _, top in tile_origins.values())
+        image_size = (right - origin_x, bottom - origin_y)
+        cell_biomes = tuple(
+            sorted(
+                (position, data["biome"])
+                for position, data in self.hex_map.cells.items()
+            )
+        )
+        relative_centers = tuple(
+            sorted(
+                (
+                    position,
+                    round(center[0] - origin_x, 5),
+                    round(center[1] - origin_y, 5),
+                )
+                for position, center in centers.items()
+            )
+        )
+        cache_key = (cell_biomes, relative_centers, radius, image_size)
+        if cache_key != self._terrain_cached_key:
+            terrain_layer = Image.new("RGBA", image_size, (0, 0, 0, 0))
+            for position, data in self.hex_map.cells.items():
+                terrain = self.terrain_hex_image(
+                    data["biome"],
+                    radius,
+                    *position,
+                )
+                left, top = tile_origins[position]
+                terrain_layer.alpha_composite(
+                    terrain,
+                    dest=(left - origin_x, top - origin_y),
+                )
+            terrain_layer = blend_compatible_biome_edges(
+                terrain_layer,
+                self.hex_map.cells,
+                centers,
+                radius,
+                origin=(origin_x, origin_y),
+            )
+            self._terrain_layer = terrain_layer
+            self._terrain_photo = ImageTk.PhotoImage(
+                terrain_layer,
+                master=self.canvas,
+            )
+            self._terrain_cached_key = cache_key
+        return (
+            self._terrain_layer,
+            self._terrain_photo,
+            (origin_x, origin_y),
+        )
 
     def draw_grid_hex(self, cx, cy, radius, line_width, alpha=None):
         size = max(1, int(math.ceil(radius * 2)))
@@ -186,6 +256,113 @@ class CanvasRenderer:
         self._image_item_photos[item] = photo
         return item
 
+    def _make_coastal_water_cache_key(
+        self,
+        centers,
+        radius,
+        image_size,
+        origin,
+    ):
+        settings = (
+            getattr(self.app, "coastal_water_frequency", 100),
+            getattr(self.app, "coastal_water_depth", 60),
+            getattr(self.app, "coastal_water_irregularity", 55),
+            getattr(self.app, "coastal_water_branching", 30),
+            getattr(self.app, "coastal_water_seed", 17),
+        )
+        cells = tuple(
+            sorted(
+                (position, data.get("biome") == "Wasser")
+                for position, data in self.hex_map.cells.items()
+            )
+        )
+        relative_centers = tuple(
+            sorted(
+                (
+                    position,
+                    round(center[0] - origin[0], 5),
+                    round(center[1] - origin[1], 5),
+                )
+                for position, center in centers.items()
+            )
+        )
+        return cells, relative_centers, radius, image_size, settings
+
+    def _get_coastal_water_image(self, centers, radius, image_size, origin):
+        cache_key = self._make_coastal_water_cache_key(
+            centers,
+            radius,
+            image_size,
+            origin,
+        )
+        if cache_key != self._coastal_water_cached_key:
+            self._coastal_water_layer = render_coastal_water(
+                self.hex_map.cells,
+                centers,
+                radius,
+                image_size,
+                origin=origin,
+                frequency=getattr(
+                    self.app,
+                    "coastal_water_frequency",
+                    100,
+                ),
+                depth=getattr(self.app, "coastal_water_depth", 60),
+                irregularity=getattr(
+                    self.app,
+                    "coastal_water_irregularity",
+                    55,
+                ),
+                branching=getattr(self.app, "coastal_water_branching", 30),
+                seed=getattr(self.app, "coastal_water_seed", 17),
+            )
+            self.coastal_water_photo = ImageTk.PhotoImage(
+                self._coastal_water_layer,
+                master=self.canvas,
+            )
+            self._coastal_water_cached_key = cache_key
+        return self._coastal_water_layer, self.coastal_water_photo
+
+    def generate_coastal_water(self):
+        centers = {
+            position: self.app.cell_center(*position)
+            for position in self.hex_map.cells
+        }
+        if not centers:
+            return
+        radius = self.app.hex_size * self.app.zoom
+        terrain_layer, _, origin = self._get_terrain_image(centers, radius)
+        self._get_coastal_water_image(
+            centers,
+            radius,
+            terrain_layer.size,
+            origin,
+        )
+        self.app.coastal_water_generated = True
+
+    def _get_cached_coastal_water_image(
+        self,
+        centers,
+        radius,
+        image_size,
+        origin,
+    ):
+        if self._coastal_water_cached_key is None:
+            return None
+        cache_key = self._make_coastal_water_cache_key(
+            centers,
+            radius,
+            image_size,
+            origin,
+        )
+        if cache_key != self._coastal_water_cached_key:
+            self._coastal_water_cached_key = None
+            self._coastal_water_layer = None
+            self.coastal_water_photo = None
+            self.app.coastal_water_generated = False
+            return None
+        return self._coastal_water_layer, self.coastal_water_photo
+
     def preview_zoom(self, zoom):
         if zoom == self._displayed_zoom or not self._image_item_sources:
             return
@@ -254,52 +431,19 @@ class CanvasRenderer:
         line_width = max(1, self.app.zoom)
         max_x = max_y = 0
         centers = {}
-        terrain_tiles = []
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
             centers[(q, r)] = (cx, cy)
-            terrain = self.terrain_hex_image(
-                data["biome"], radius, q, r
-            )
-            left = int(round(cx - terrain.width / 2))
-            top = int(round(cy - terrain.height / 2))
-            terrain_tiles.append((terrain, left, top))
             max_x = max(max_x, cx + radius + 10)
             max_y = max(max_y, cy + radius + 10)
 
-        if terrain_tiles:
-            origin_x = min(left for _, left, _ in terrain_tiles)
-            origin_y = min(top for _, _, top in terrain_tiles)
-            right = max(
-                left + terrain.width
-                for terrain, left, _ in terrain_tiles
-            )
-            bottom = max(
-                top + terrain.height
-                for terrain, _, top in terrain_tiles
-            )
-            terrain_layer = Image.new(
-                "RGBA",
-                (right - origin_x, bottom - origin_y),
-                (0, 0, 0, 0),
-            )
-            for terrain, left, top in terrain_tiles:
-                terrain_layer.alpha_composite(
-                    terrain,
-                    dest=(left - origin_x, top - origin_y),
-                )
-            terrain_layer = blend_compatible_biome_edges(
-                terrain_layer,
-                self.hex_map.cells,
+        if centers:
+            terrain_layer, terrain_photo, origin = self._get_terrain_image(
                 centers,
                 radius,
-                origin=(origin_x, origin_y),
             )
-            terrain_photo = ImageTk.PhotoImage(
-                terrain_layer,
-                master=self.canvas,
-            )
+            origin_x, origin_y = origin
             self._create_image_item(
                 origin_x,
                 origin_y,
@@ -308,6 +452,27 @@ class CanvasRenderer:
                 anchor=tk.NW,
             )
             self.terrain_photo = terrain_photo
+
+            cached_coast = (
+                self._get_cached_coastal_water_image(
+                    centers,
+                    radius,
+                    terrain_layer.size,
+                    (origin_x, origin_y),
+                )
+                if getattr(self.app, "coastal_water_generated", False)
+                else None
+            )
+            if cached_coast is not None:
+                water_layer, water_photo = cached_coast
+                self._create_image_item(
+                    origin_x,
+                    origin_y,
+                    water_photo,
+                    water_layer,
+                    anchor=tk.NW,
+                )
+                self.coastal_water_photo = water_photo
 
         for (q, r), data in self.hex_map.cells.items():
             cx, cy = self.app.cell_center(q, r)
