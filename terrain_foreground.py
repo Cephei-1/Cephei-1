@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from config import TERRAIN_FOREGROUNDS
+from config import FEATURE_ICONS, TERRAIN_FOREGROUNDS
 from geometry import hex_neighbors, hex_points
 
 
@@ -125,7 +125,11 @@ def _place_plant(
 
 
 def _placements_for_cell(position, cells, centers, radius):
-    biome = cells[position].get("biome")
+    cell = cells[position]
+    if cell.get("feature") in FEATURE_ICONS:
+        return []
+
+    biome = cell.get("biome")
     filenames = TERRAIN_FOREGROUNDS.get(biome)
     if not filenames:
         return []
@@ -200,6 +204,7 @@ class TerrainForegroundCache:
             )
             signature = (
                 data.get("biome"),
+                data.get("feature"),
                 neighbors,
                 centers[position],
             )
