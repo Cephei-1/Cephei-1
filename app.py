@@ -159,9 +159,52 @@ class FantasyWorldBuilder:
         self.root.rowconfigure(0, weight=1)
         self.root.columnconfigure(1, weight=1)
 
-        side = ttk.Frame(self.root, padding=14, width=286)
-        side.grid(row=0, column=0, sticky="ns")
-        side.grid_propagate(False)
+        side_container = ttk.Frame(self.root, width=286)
+        side_container.grid(row=0, column=0, sticky="ns")
+        side_container.grid_propagate(False)
+        side_container.rowconfigure(0, weight=1)
+        side_container.columnconfigure(0, weight=1)
+
+        side_canvas = tk.Canvas(
+            side_container,
+            bg="#F2F4F0",
+            highlightthickness=0,
+            width=270,
+        )
+        side_canvas.grid(row=0, column=0, sticky="nsew")
+        side_scroll = ttk.Scrollbar(
+            side_container,
+            orient="vertical",
+            command=side_canvas.yview,
+        )
+        side_scroll.grid(row=0, column=1, sticky="ns")
+        side_canvas.configure(yscrollcommand=side_scroll.set)
+
+        side = ttk.Frame(side_canvas, padding=14)
+        side_canvas.create_window(
+            (0, 0),
+            window=side,
+            anchor="nw",
+            width=270,
+        )
+        side.bind(
+            "<Configure>",
+            lambda event: side_canvas.configure(
+                scrollregion=side_canvas.bbox("all")
+            ),
+        )
+
+        def scroll_side_menu(event):
+            x_root = event.x_root
+            left = side_container.winfo_rootx()
+            right = left + side_container.winfo_width()
+            if left <= x_root <= right:
+                side_canvas.yview_scroll(
+                    int(-1 * (event.delta / 120)),
+                    "units",
+                )
+
+        self.root.bind_all("<MouseWheel>", scroll_side_menu)
 
         ttk.Label(
             side,
@@ -295,7 +338,7 @@ class FantasyWorldBuilder:
             text="Weltgenerator",
             style="Section.TLabel",
         ).pack(anchor="w")
-        ttk.Label(side, text="Wald / Wasser / Wüste usw.").pack(anchor="w")
+        ttk.Label(side, text="Berg/ Wasser / Wüste usw.").pack(anchor="w")
         self.randomness = tk.IntVar(value=55)
         ttk.Label(side, text="Biom-Mischung").pack(anchor="w")
         ttk.Scale(
@@ -356,12 +399,6 @@ class FantasyWorldBuilder:
             side,
             text="Für Foundry VTT exportieren",
             command=self.export_foundry,
-        ).pack(fill="x", pady=2)
-        ttk.Button(
-            side,
-            text="Karte leeren",
-            command=self.clear_map,
-            style="Danger.TButton",
         ).pack(fill="x", pady=2)
 
         ttk.Label(
