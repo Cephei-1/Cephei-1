@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
 
+from config import TERRAIN_BACKGROUNDS
 from geometry import curved_path
 
 
@@ -13,7 +14,7 @@ def load_river_texture():
         Path(__file__).resolve().parent
         / "assets"
         / "terrain"
-        / "water2.png"
+        / TERRAIN_BACKGROUNDS["Wasser"]
     )
     with Image.open(path) as source:
         return source.convert("RGBA")

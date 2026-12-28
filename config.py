@@ -17,14 +17,14 @@ BIOME_BLEND_GROUPS = (
 )
 TERRAIN_BACKGROUNDS = {
     "Wald": "forest1.png",
-    "Wasser": "water3.png",
+    "Wasser": "water1.png",
     "Eis": "snow1.png",
     "Wüste": "desert1.png",
     "Dschungel": "jungle1.png",
     "Stadt": "city1.png",
-    "Sumpf": "swamp2.png",
-    "Wiese": "grass2.png",
-    "Strand": "sand1.png",
+    "Sumpf": "swamp1.png",
+    "Wiese": "grass1.png",
+    "Strand": "beach1.png",
 }
 TERRAIN_FOREGROUNDS = {
     "Dschungel": (
@@ -71,7 +71,7 @@ FEATURE_ICONS = {
 FEATURE_ICON_COVERAGE = {
     "Berg": 1.2,
     "Insel": 1,
-    "Burg": 1.2,
+    "Burg": 1,
     "See": 1,
     "Haus1": 1.1,
     "Haus2": 1,
