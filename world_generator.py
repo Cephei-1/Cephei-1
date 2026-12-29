@@ -6,9 +6,11 @@ from config import BIOMES
 
 class WorldGenerator:
     def __init__(self):
+        """Initialize a private random number generator."""
         self.rng = random.Random()
 
     def generate(self, hex_map, mix_percent):
+        """Generate randomized biomes, features, and river paths for a map."""
         hex_map.paths = {"Fluss": [], "Straße": []}
         mix = mix_percent / 100
         biome_names = list(BIOMES)

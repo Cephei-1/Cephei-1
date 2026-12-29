@@ -23,3 +23,8 @@ Enthalten:
 - Projekte als JSON speichern und laden
 - Hochauflösender PNG-Export
 - PNG- und Szenen-JSON-Export für Foundry VTT
+
+## Entwicklerdokumentation
+
+Eine vollständige Übersicht aller Klassen- und Modulmethoden der Anwendung
+steht in [docs/api.md](docs/api.md).

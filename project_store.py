@@ -9,6 +9,7 @@ ROUTE_FEATURES = ("Fluss", "Straße")
 class ProjectStore:
     @staticmethod
     def save(path, hex_map, hex_size):
+        """Serialize a map, its routes, and the hex size to a JSON file."""
         payload = {
             "version": SAVE_VERSION,
             "cols": hex_map.cols,
@@ -25,6 +26,7 @@ class ProjectStore:
 
     @staticmethod
     def load(path, hex_map):
+        """Validate and load a JSON project, returning the saved hex size."""
         with open(path, "r", encoding="utf-8") as file:
             payload = json.load(file)
 
